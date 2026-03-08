@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Raiho</title>
+
+    <!-- Inter font for macOS-like typography -->
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+    />
+
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <!-- Global loading overlay -->
+    <div id="global-loading" class="loading hidden">
+      <div class="loading__backdrop"></div>
+      <div class="loading__box">
+        <div class="loading__spinner"></div>
+        <div class="loading__text" id="global-loading-text">Working…</div>
+      </div>
+    </div>
+
+    <!-- Confirm dialog (for Delete) -->
+    <div id="confirm-dialog" class="dialog hidden">
+      <div class="dialog__backdrop"></div>
+      <div class="dialog__box dialog__box--confirm">
+        <div class="dialog__title" id="confirm-message">Hapus?</div>
+        <div class="dialog__actions">
+          <button type="button" class="dialog__btn dialog__btn--ghost" id="confirm-cancel">Batal</button>
+          <button type="button" class="dialog__btn dialog__btn--danger" id="confirm-ok">Hapus</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Task dialog (create / edit task) -->
+    <div id="task-dialog" class="dialog hidden">
+      <div class="dialog__backdrop"></div>
+      <div class="dialog__box dialog__box--task">
+        <div class="dialog__title" id="task-dialog-title">New Task</div>
+        <input type="text" class="dialog__input" id="task-title-input" placeholder="Task title" autocomplete="off" />
+        <textarea class="dialog__textarea" id="task-desc-input" placeholder="Description (optional)" rows="3"></textarea>
+        <div class="dialog__actions">
+          <button type="button" class="dialog__btn dialog__btn--ghost" id="task-dialog-cancel">Cancel</button>
+          <button type="button" class="dialog__btn dialog__btn--primary" id="task-dialog-ok">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- AI Settings dialog -->
+    <div id="ai-settings-dialog" class="dialog hidden">
+      <div class="dialog__backdrop"></div>
+      <div class="dialog__box dialog__box--task">
+        <div class="dialog__title">AI Settings (OpenAI)</div>
+        <label class="dialog__label">API Key</label>
+        <input type="password" class="dialog__input" id="ai-settings-key" placeholder="sk-..." autocomplete="off" />
+        <label class="dialog__label">Model</label>
+        <input type="text" class="dialog__input" id="ai-settings-model" placeholder="gpt-4o-mini" autocomplete="off" />
+        <div class="dialog__actions">
+          <button type="button" class="dialog__btn dialog__btn--ghost" id="ai-settings-cancel">Batal</button>
+          <button type="button" class="dialog__btn dialog__btn--primary" id="ai-settings-save">Simpan</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Simple input dialog (for New Group / Rename) -->
+    <div id="input-dialog" class="dialog hidden">
+      <div class="dialog__backdrop"></div>
+      <div class="dialog__box">
+        <div class="dialog__title" id="dialog-title">Title</div>
+        <input
+          type="text"
+          class="dialog__input"
+          id="dialog-input"
+          autocomplete="off"
+        />
+        <div class="dialog__actions">
+          <button type="button" class="dialog__btn dialog__btn--ghost" id="dialog-cancel">
+            Cancel
+          </button>
+          <button type="button" class="dialog__btn dialog__btn--primary" id="dialog-ok">
+            OK
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Startup: ajakan login (bisa di-skip) -->
+    <div id="login-prompt-dialog" class="dialog hidden">
+      <div class="dialog__backdrop"></div>
+      <div class="dialog__box dialog__box--login-prompt">
+        <div class="login-prompt__title">Masuk ke Raiho</div>
+        <p class="login-prompt__text">Sinkronkan note di semua perangkat dan berbagi dengan tim. Gratis, cukup username &amp; password—tanpa verifikasi email.</p>
+        <p class="login-prompt__sub">Bisa dipakai tanpa masuk; Anda bisa masuk kapan saja dari Pengaturan.</p>
+        <div class="dialog__actions login-prompt__actions">
+          <button type="button" class="dialog__btn dialog__btn--ghost" id="login-prompt-skip">Nanti saja</button>
+          <button type="button" class="dialog__btn dialog__btn--primary" id="login-prompt-login">Masuk / Daftar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- New Group dialog: name + Lokal / Online -->
+    <div id="new-group-dialog" class="dialog hidden">
+      <div class="dialog__backdrop"></div>
+      <div class="dialog__box">
+        <div class="dialog__title">New Group</div>
+        <input type="text" class="dialog__input" id="new-group-name" placeholder="Group name" autocomplete="off" />
+        <div class="new-group-options">
+          <label class="new-group-option"><input type="radio" name="new-group-type" value="local" checked /> Hanya di perangkat ini (Lokal)</label>
+          <label class="new-group-option"><input type="radio" name="new-group-type" value="online" /> Online – bagikan dengan tim</label>
+        </div>
+        <div class="dialog__actions">
+          <button type="button" class="dialog__btn dialog__btn--ghost" id="new-group-cancel">Cancel</button>
+          <button type="button" class="dialog__btn dialog__btn--primary" id="new-group-ok">OK</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Auth dialog: Masuk / Daftar (popup) -->
+    <div id="auth-dialog" class="dialog hidden">
+      <div class="dialog__backdrop auth-dialog__backdrop"></div>
+      <div class="dialog__box auth-dialog__box">
+        <button type="button" class="auth-dialog__close" id="auth-dialog-close" aria-label="Tutup">×</button>
+        <div class="auth-dialog__header">
+          <img src="../../assets/Logo.png" alt="" class="auth-dialog__logo" id="auth-dialog-logo" />
+          <h2 class="auth-dialog__title">Raiho</h2>
+          <p class="auth-dialog__subtitle">Sinkronkan note & berbagi grup dengan tim</p>
+        </div>
+        <div class="auth-dialog__tabs">
+          <button type="button" class="auth-dialog__tab active" id="auth-dialog-tab-login" data-mode="login">Masuk</button>
+          <button type="button" class="auth-dialog__tab" id="auth-dialog-tab-register" data-mode="register">Daftar</button>
+        </div>
+        <div id="auth-dialog-login-block" class="auth-dialog__form">
+          <label class="auth-dialog__label">Email</label>
+          <input type="email" class="input auth-dialog__input" id="auth-dialog-login-email" placeholder="Email" autocomplete="email" />
+          <label class="auth-dialog__label">Password</label>
+          <input type="password" class="input auth-dialog__input" id="auth-dialog-login-password" placeholder="Password" autocomplete="current-password" />
+          <p class="auth-dialog__error" id="auth-dialog-login-error"></p>
+          <button type="button" class="btn btn--primary auth-dialog__submit" id="auth-dialog-login-btn">Masuk</button>
+        </div>
+        <div id="auth-dialog-register-block" class="auth-dialog__form hidden">
+          <label class="auth-dialog__label">Email</label>
+          <input type="email" class="input auth-dialog__input" id="auth-dialog-register-email" placeholder="Email" autocomplete="email" />
+          <label class="auth-dialog__label">Password (min. 6)</label>
+          <input type="password" class="input auth-dialog__input" id="auth-dialog-register-password" placeholder="Password" autocomplete="new-password" />
+          <label class="auth-dialog__label">Nama tampilan (opsional)</label>
+          <input type="text" class="input auth-dialog__input" id="auth-dialog-register-display-name" placeholder="Nama tampilan" autocomplete="off" />
+          <p class="auth-dialog__error" id="auth-dialog-register-error"></p>
+          <button type="button" class="btn btn--primary auth-dialog__submit" id="auth-dialog-register-btn">Daftar</button>
+        </div>
+        <p class="auth-dialog__switch">
+          <span id="auth-dialog-switch-text">Belum punya akun?</span>
+          <button type="button" class="auth-dialog__switch-btn" id="auth-dialog-switch-btn">Daftar</button>
+        </p>
+      </div>
+    </div>
+
+    <!-- AI Perbaiki dialog -->
+    <div id="ai-improve-dialog" class="dialog hidden">
+      <div class="dialog__backdrop ai-action-dialog__backdrop"></div>
+      <div class="dialog__box ai-action-dialog__box">
+        <h3 class="ai-action-dialog__title">Perbaiki tulisan</h3>
+        <p class="ai-action-dialog__subtitle">Pilih jenis perbaikan atau tulis instruksi sendiri.</p>
+        <div class="ai-action-dialog__presets" id="ai-improve-presets">
+          <button type="button" class="ai-action-dialog__preset" data-instruction="Perbaiki ejaan dan typo saja. Jawab hanya dengan teks yang diperbaiki.">Ejaan & typo</button>
+          <button type="button" class="ai-action-dialog__preset" data-instruction="Perbaiki tata bahasa (grammar) tanpa mengubah makna. Jawab hanya dengan teks yang diperbaiki.">Tata bahasa</button>
+          <button type="button" class="ai-action-dialog__preset" data-instruction="Ubah tulisan ke bahasa formal dan profesional. Jawab hanya dengan teks hasil.">Ubah ke formal</button>
+          <button type="button" class="ai-action-dialog__preset" data-instruction="Ubah tulisan ke bahasa santai dan kasual. Jawab hanya dengan teks hasil.">Ubah ke santai</button>
+          <button type="button" class="ai-action-dialog__preset" data-instruction="Ringkas tulisan tanpa menghilangkan poin penting. Jawab hanya dengan ringkasan.">Ringkas</button>
+          <button type="button" class="ai-action-dialog__preset" data-instruction="Perjelas dan uraikan agar lebih mudah dipahami. Jawab hanya dengan teks hasil.">Perjelas</button>
+        </div>
+        <label class="ai-action-dialog__label">Atau tulis instruksi sendiri (opsional)</label>
+        <textarea class="input ai-action-dialog__textarea" id="ai-improve-custom" placeholder="Contoh: Ubah ke nada persuasif untuk presentasi" rows="3"></textarea>
+        <div class="ai-action-dialog__actions">
+          <button type="button" class="btn btn--ghost" id="ai-improve-cancel">Batal</button>
+          <button type="button" class="btn btn--primary" id="ai-improve-submit">Perbaiki</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- AI Generate dialog -->
+    <div id="ai-generate-dialog" class="dialog hidden">
+      <div class="dialog__backdrop ai-action-dialog__backdrop"></div>
+      <div class="dialog__box ai-action-dialog__box">
+        <h3 class="ai-action-dialog__title">Generate konten</h3>
+        <p class="ai-action-dialog__subtitle">Pilih jenis konten atau tulis prompt sendiri. Isi note saat ini akan jadi konteks (jika ada).</p>
+        <div class="ai-action-dialog__presets" id="ai-generate-presets">
+          <button type="button" class="ai-action-dialog__preset" data-prompt="Buatkan ringkasan dari teks di atas dalam 3–5 kalimat. Jawab hanya dengan ringkasan.">Ringkasan</button>
+          <button type="button" class="ai-action-dialog__preset" data-prompt="Ubahlah teks di atas menjadi daftar poin (bullet). Jawab hanya dengan daftar poin.">Daftar poin</button>
+          <button type="button" class="ai-action-dialog__preset" data-prompt="Kembangkan dan perluas teks di atas menjadi paragraf yang lebih lengkap. Jawab hanya dengan teks hasil.">Expand / kembangkan</button>
+          <button type="button" class="ai-action-dialog__preset" data-prompt="Buatkan daftar tugas (todolist) dari teks di atas dalam format Board Raiho: baris pertama wajib [board], lalu satu judul task per baris (tanpa numbering/bullet), baris terakhir [/board]. Jawab hanya dengan blok itu saja agar bisa diklik tombol → Board.">Todolist → Board</button>
+          <button type="button" class="ai-action-dialog__preset" data-prompt="Ubahlah teks di atas menjadi poin-poin untuk presentasi (singkat, jelas). Jawab hanya dengan poin-poin.">Poin presentasi</button>
+        </div>
+        <label class="ai-action-dialog__label">Atau tulis prompt sendiri (opsional)</label>
+        <textarea class="input ai-action-dialog__textarea" id="ai-generate-custom" placeholder="Contoh: Buatkan 5 ide judul blog dari teks di atas" rows="3"></textarea>
+        <div class="ai-action-dialog__actions">
+          <button type="button" class="btn btn--ghost" id="ai-generate-cancel">Batal</button>
+          <button type="button" class="btn btn--primary" id="ai-generate-submit">Generate</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Root folder selection overlay (driven by renderer.js) -->
+    <div id="root-prompt" class="root-prompt hidden">
+      <div class="root-prompt-box">
+        <img src="../../assets/Logo.png" alt="Raiho" class="root-prompt__logo" id="root-prompt-logo" />
+        <h2 class="root-prompt__title">Raiho</h2>
+        <p>
+          Select a folder to store your notes. All groups and notes will live
+          inside it.
+        </p>
+        <button type="button" id="btn-select-root">Select root folder</button>
+      </div>
+    </div>
+
+    <div id="app" class="hidden">
+      <!-- LEFT: GROUPS SIDEBAR (bisa di-hide) -->
+      <aside id="sidebar-groups" class="sidebar sidebar--groups">
+        <header class="sidebar__header">
+          <div class="sidebar__title">
+            <img src="../../assets/Logo.png" alt="Raiho" class="sidebar__logo" id="sidebar-logo" />
+            <span class="sidebar__app-name">Raiho</span>
+          </div>
+          <button type="button" class="sidebar__toggle" id="sidebar-toggle" title="Sembunyikan sidebar">
+            <span class="sidebar__toggle-icon">◀</span>
+          </button>
+        </header>
+
+        <div class="sidebar__content">
+          <div class="sidebar__groups-header">
+            <span class="sidebar__section-label">Groups</span>
+            <input type="text" class="input sidebar__groups-search" id="sidebar-group-search" placeholder="Cari grup…" autocomplete="off" aria-label="Cari grup" />
+            <div class="sidebar__groups-filter" role="group" aria-label="Filter tipe grup">
+              <button type="button" class="sidebar__filter-btn active" id="sidebar-filter-all" data-filter="all">Semua</button>
+              <button type="button" class="sidebar__filter-btn" id="sidebar-filter-local" data-filter="local">Lokal</button>
+              <button type="button" class="sidebar__filter-btn" id="sidebar-filter-online" data-filter="online">Online</button>
+            </div>
+          </div>
+          <div class="sidebar__groups-scroll">
+            <ul class="list list--groups" id="group-list"></ul>
+          </div>
+          <div id="sidebar-online-indicator" class="sidebar__profile-card hidden">
+            <div class="sidebar__profile-card-inner">
+              <span class="sidebar__profile-avatar" id="sidebar-online-initial" aria-hidden="true"></span>
+              <div class="sidebar__profile-info">
+                <span class="sidebar__profile-name" id="sidebar-online-user"></span>
+                <span class="sidebar__profile-badge">Online</span>
+              </div>
+            </div>
+            <button type="button" class="btn btn--ghost sidebar__profile-logout" id="sidebar-online-logout">
+              <svg class="sidebar__profile-logout-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+              <span>Keluar</span>
+            </button>
+          </div>
+          <div id="sidebar-guest-card" class="sidebar__profile-card sidebar__guest-card">
+            <p class="sidebar__guest-text">Masuk untuk sinkronisasi note dan berbagi grup dengan tim.</p>
+            <button type="button" class="btn btn--primary sidebar__guest-btn" id="sidebar-auth-open">Masuk / Daftar</button>
+          </div>
+        </div>
+
+        <footer class="sidebar__footer">
+          <button class="btn btn--secondary sidebar__footer-btn" id="btn-new-group">
+            <span class="btn__icon sidebar__footer-btn-icon" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+            </span>
+            <span class="btn__label">New Group</span>
+          </button>
+          <button class="btn btn--secondary sidebar__footer-btn" id="btn-settings" title="Pengaturan">
+            <span class="btn__icon sidebar__footer-btn-icon" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </span>
+            <span class="btn__label">Pengaturan</span>
+          </button>
+        </footer>
+      </aside>
+
+      <!-- SETTINGS PAGE (replaces notes + editor when open) -->
+      <section class="panel panel--settings hidden" id="panel-settings" aria-hidden="true">
+        <header class="settings__header">
+          <h2 class="settings__title">Pengaturan</h2>
+          <button type="button" class="btn btn--ghost" id="settings-back">← Kembali</button>
+        </header>
+        <div class="settings__layout">
+          <nav class="settings__nav" aria-label="Submenu pengaturan">
+            <button type="button" class="settings__nav-item active" id="settings-nav-preference" data-pane="preference">Preference</button>
+            <button type="button" class="settings__nav-item" id="settings-nav-ai" data-pane="ai">AI</button>
+            <button type="button" class="settings__nav-item" id="settings-nav-online" data-pane="online">My Profile</button>
+          </nav>
+          <div class="settings__panes">
+            <div class="settings__pane" id="settings-pane-preference" data-pane="preference">
+              <h3 class="settings__pane-title">Preference</h3>
+              <section class="settings__section">
+                <h4 class="settings__section-title">Tema</h4>
+                <p class="settings__hint">Light mode atau dark mode.</p>
+                <div class="settings__row settings__theme-row">
+                  <button type="button" class="btn settings__theme-btn" id="settings-theme-light" data-theme="light">Terang</button>
+                  <button type="button" class="btn settings__theme-btn" id="settings-theme-dark" data-theme="dark">Gelap</button>
+                </div>
+              </section>
+              <section class="settings__section">
+                <h4 class="settings__section-title">Root folder</h4>
+                <p class="settings__hint">Folder tempat grup dan notes disimpan.</p>
+                <div class="settings__row">
+                  <input type="text" class="input settings__path-input" id="settings-root-path" readonly placeholder="Belum dipilih" />
+                  <button type="button" class="btn btn--secondary" id="settings-change-root">Ubah folder</button>
+                </div>
+              </section>
+            </div>
+            <div class="settings__pane hidden" id="settings-pane-ai" data-pane="ai">
+              <h3 class="settings__pane-title">AI</h3>
+              <section class="settings__section">
+                <h4 class="settings__section-title">Provider</h4>
+                <p class="settings__hint">Pilih penyedia AI untuk fitur Perbaiki / Generate di notes.</p>
+                <div class="settings__provider-tabs" id="settings-ai-providers" role="tablist">
+                  <button type="button" class="settings__provider-tab active" data-provider="openai" id="settings-provider-openai">OpenAI</button>
+                  <button type="button" class="settings__provider-tab" data-provider="gemini" id="settings-provider-gemini">Google Gemini</button>
+                  <button type="button" class="settings__provider-tab" data-provider="claude" id="settings-provider-claude">Anthropic Claude</button>
+                </div>
+              </section>
+              <section class="settings__section settings__ai-fields" id="settings-ai-fields">
+                <label class="settings__label">API Key</label>
+                <input type="password" class="input settings__input" id="settings-ai-key" placeholder="Masukkan API key" autocomplete="off" />
+                <label class="settings__label">Model</label>
+                <select class="input settings__input settings__ai-model-select" id="settings-ai-model-select" aria-label="Pilih model"></select>
+                <div class="settings__ai-model-custom-wrap hidden" id="settings-ai-model-custom-wrap">
+                  <label class="settings__label">Model (custom)</label>
+                  <input type="text" class="input settings__input" id="settings-ai-model" placeholder="Contoh: gpt-4o-mini" autocomplete="off" />
+                </div>
+                <div class="settings__ai-test-row">
+                  <button type="button" class="btn btn--secondary" id="settings-ai-test-btn">Uji koneksi</button>
+                  <span class="settings__ai-test-message" id="settings-ai-test-message" aria-live="polite"></span>
+                </div>
+              </section>
+            </div>
+            <div class="settings__pane hidden" id="settings-pane-online" data-pane="online">
+              <h3 class="settings__pane-title">My Profile</h3>
+              <section class="settings__section">
+                <div id="settings-online-user" class="settings__profile-card hidden">
+                  <div class="settings__profile-card-inner">
+                    <span class="settings__profile-avatar" id="settings-online-initial" aria-hidden="true"></span>
+                    <div class="settings__profile-info">
+                      <strong class="settings__profile-name" id="settings-online-username"></strong>
+                      <span class="settings__profile-email" id="settings-online-email"></span>
+                    </div>
+                  </div>
+                  <p class="settings__profile-hint"><button type="button" class="btn btn--ghost settings__profile-link" id="settings-forgot-password" disabled>Lupa password?</button> <span class="settings__profile-hint-note">(Fitur segera hadir)</span></p>
+                  <button type="button" class="btn btn--ghost settings__profile-logout" id="settings-online-logout">Keluar</button>
+                </div>
+                <div id="settings-online-empty" class="settings__profile-empty">
+                  <p class="settings__profile-empty-text">Silakan masuk untuk mengelola profil dan sinkronisasi note.</p>
+                  <button type="button" class="btn btn--primary" id="settings-profile-open-auth">Masuk / Daftar</button>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- MIDDLE: NOTES LIST -->
+      <section class="panel panel--notes" id="panel-notes">
+        <header class="panel__header">
+          <div class="panel__header-left">
+            <div class="panel__subtitle" id="currentGroupLabel">Select a group</div>
+            <div class="panel__title-row">
+              <span class="panel__title">Notes</span>
+              <div class="view-tabs" id="view-tabs" style="display: none;">
+                <button type="button" class="view-tab view-tab--active" data-view="notes">Notes</button>
+                <button type="button" class="view-tab" data-view="board">Board</button>
+              </div>
+            </div>
+          </div>
+          <button class="btn btn--primary" id="btn-new-note" disabled>
+            <span class="btn__icon">＋</span>
+            <span>New</span>
+          </button>
+        </header>
+
+        <div class="panel__search">
+          <input
+            type="text"
+            class="input input--search"
+            placeholder="Cari note di group ini..."
+            id="noteSearch"
+          />
+        </div>
+
+        <div class="panel__notes-scroll" id="notes-list-scroll">
+          <ul class="list list--notes" id="note-list"></ul>
+        </div>
+      </section>
+
+      <!-- BOARD VIEW (replaces notes + editor when active) -->
+      <section class="panel panel--board" id="panel-board" aria-hidden="true">
+        <header class="board__header">
+          <div class="board__header-left">
+            <div class="board__title" id="board-title">Board</div>
+            <div class="view-tabs view-tabs--board" id="view-tabs-board">
+              <button type="button" class="view-tab" data-view="notes">Notes</button>
+              <button type="button" class="view-tab view-tab--active" data-view="board">Board</button>
+            </div>
+          </div>
+          <button type="button" class="btn btn--primary" id="board-add-task" disabled>
+            <span class="btn__icon">＋</span>
+            <span>Add Task</span>
+          </button>
+        </header>
+        <div class="board__scroll" id="board-scroll">
+          <div class="board__columns" id="board-columns"></div>
+        </div>
+      </section>
+
+      <!-- RIGHT: EDITOR -->
+      <section class="panel panel--editor" id="panel-editor">
+        <header class="editor__header">
+          <div class="editor__meta">
+            <div class="editor__breadcrumbs">
+              <span class="crumb" id="crumb-group">–</span>
+              <span class="crumb-separator">/</span>
+              <span class="crumb crumb--active" id="crumb-note">No note selected</span>
+            </div>
+            <div class="editor__status" id="save-status"></div>
+          </div>
+          <div class="window-controls">
+            <button type="button" class="window-control window-control--minimize" id="window-minimize" title="Perkecil ke taskbar" aria-label="Minimize">−</button>
+            <button type="button" class="window-control window-control--maximize" id="window-toggle-maximize" title="Perkecil / Perbesar jendela" aria-label="Toggle maximize">
+              <span class="window-control__icon window-control__icon--maximize">□</span>
+              <span class="window-control__icon window-control__icon--restore">⧉</span>
+            </button>
+            <button type="button" class="window-control window-control--close" id="window-close" title="Tutup" aria-label="Close">×</button>
+          </div>
+          <button type="button" class="theme-toggle" id="theme-toggle" title="Light / Dark mode" aria-label="Toggle theme">
+            <span class="theme-toggle__icon theme-toggle__icon--sun" aria-hidden="true">☀</span>
+            <span class="theme-toggle__icon theme-toggle__icon--moon" aria-hidden="true">🌙</span>
+          </button>
+        </header>
+
+        <div class="editor-empty-state" id="editor-empty-state" aria-hidden="true">
+          <div class="empty-state__inner">
+            <div class="empty-state__brand">
+              <img src="../../assets/Logo.png" alt="" class="empty-state__logo" id="empty-state-logo" />
+              <h2 class="empty-state__title">Raiho</h2>
+              <button type="button" class="empty-state__settings-link" id="empty-state-settings">Pengaturan</button>
+            </div>
+            <p class="empty-state__lead">Pilih grup di panel kiri, lalu buat atau pilih note.</p>
+            <section class="empty-state__recent" id="editor-empty-recent">
+              <div class="empty-state__recent-head">
+                <span class="empty-state__recent-title">Baru dibuka</span>
+                <span class="empty-state__recent-count" id="empty-state-recent-count"></span>
+              </div>
+              <ul class="empty-state__recent-list" id="editor-empty-recent-list"></ul>
+            </section>
+          </div>
+        </div>
+
+        <div class="editor-content-area" id="editor-content-area">
+        <div class="editor__title-wrapper">
+          <input
+            type="text"
+            id="note-title"
+            class="editor__title-input"
+            placeholder="Judul note"
+            readonly
+          />
+        </div>
+
+        <div class="editor__format-toolbar" id="format-toolbar" role="toolbar">
+          <button type="button" class="toolbar-btn" id="cmd-bold" title="Bold" data-cmd="bold">B</button>
+          <button type="button" class="toolbar-btn" id="cmd-italic" title="Italic" data-cmd="italic">I</button>
+          <button type="button" class="toolbar-btn" id="cmd-underline" title="Underline" data-cmd="underline">U</button>
+          <div class="highlight-wrap">
+            <button type="button" class="toolbar-btn" id="cmd-highlight" title="Highlight (pilih warna)" aria-haspopup="true" aria-expanded="false">H</button>
+            <div class="highlight-palette" id="highlight-palette" role="menu" aria-hidden="true">
+              <button type="button" class="highlight-swatch" data-color="#fef08a" style="background-color: #fef08a" title="Kuning"></button>
+              <button type="button" class="highlight-swatch" data-color="#bbf7d0" style="background-color: #bbf7d0" title="Hijau"></button>
+              <button type="button" class="highlight-swatch" data-color="#fbcfe8" style="background-color: #fbcfe8" title="Pink"></button>
+              <button type="button" class="highlight-swatch" data-color="#bfdbfe" style="background-color: #bfdbfe" title="Biru"></button>
+              <button type="button" class="highlight-swatch" data-color="#fed7aa" style="background-color: #fed7aa" title="Oranye"></button>
+              <button type="button" class="highlight-swatch" data-color="#e5e7eb" style="background-color: #e5e7eb" title="Abu-abu"></button>
+            </div>
+          </div>
+          <span class="toolbar-sep" aria-hidden="true"></span>
+          <button type="button" class="toolbar-btn" id="cmd-ul" title="Bullet list" data-cmd="insertUnorderedList">•</button>
+          <button type="button" class="toolbar-btn" id="cmd-ol" title="Numbered list" data-cmd="insertOrderedList">1.</button>
+          <span class="toolbar-sep" aria-hidden="true"></span>
+          <button type="button" class="toolbar-btn toolbar-btn--action" id="btn-convert-to-board" title="Tandai bagian note dengan [board] ... [/board], isi satu task per baris, lalu klik untuk kirim ke Board">→ Board</button>
+          <span class="toolbar-sep" aria-hidden="true"></span>
+          <button type="button" class="toolbar-btn toolbar-btn--action" id="btn-ai-improve" title="Perbaiki tulisan dengan AI">Perbaiki</button>
+          <button type="button" class="toolbar-btn toolbar-btn--action" id="btn-ai-generate" title="Generate konten dengan AI">Generate</button>
+          <span class="toolbar-sep" aria-hidden="true"></span>
+          <button type="button" class="toolbar-btn toolbar-btn--action" id="btn-sketch" title="Tambah diagram workflow (Start, End, Gate, Task)">Workflow</button>
+          <span class="toolbar-sep" aria-hidden="true"></span>
+          <button type="button" class="toolbar-btn toolbar-btn--action" id="btn-flying-note" title="Buka note ini di jendela mengambang (always on top) untuk rapat atau Zoom">Terbangkan</button>
+        </div>
+
+        <div class="editor__body-wrapper">
+          <div
+            id="note-editor"
+            class="editor__content"
+            contenteditable="false"
+            data-placeholder="Tulis catatan di sini..."
+            spellcheck="true"
+          ></div>
+          <div class="image-resize-toolbar hidden" id="image-resize-toolbar" role="toolbar">
+            <button type="button" class="image-resize-toolbar__btn" id="image-resize-smaller" title="Perkecil">−</button>
+            <button type="button" class="image-resize-toolbar__btn" id="image-resize-larger" title="Perbesar">+</button>
+          </div>
+        </div>
+        </div>
+      </section>
+    </div>
+
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+    <div id="dropdown-portal" class="dropdown-portal"></div>
+    <script src="renderer.js"></script>
+  </body>
+  </html>
+

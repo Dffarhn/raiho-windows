@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Flying Note — Raiho</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; height: 100%; font-family: "Inter", system-ui, sans-serif; font-size: 13px; }
+      body {
+        --flying-bg: #1e293b;
+        --flying-bg-header: #334155;
+        --flying-bg-editor: #0f172a;
+        --flying-text: #e2e8f0;
+        --flying-text-title: #f1f5f9;
+        --flying-border: rgba(255,255,255,0.08);
+        --flying-border-editor: rgba(255,255,255,0.1);
+        --flying-muted: #64748b;
+        --flying-btn-close-bg: rgba(255,255,255,0.1);
+        --flying-btn-close-hover: rgba(239,68,68,0.3);
+        --flying-btn-close-hover-text: #fca5a5;
+        background: var(--flying-bg);
+        color: var(--flying-text);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      body[data-theme="light"] {
+        --flying-bg: #f1f5f9;
+        --flying-bg-header: #e2e8f0;
+        --flying-bg-editor: #ffffff;
+        --flying-text: #334155;
+        --flying-text-title: #0f172a;
+        --flying-border: rgba(0,0,0,0.08);
+        --flying-border-editor: rgba(0,0,0,0.12);
+        --flying-muted: #64748b;
+        --flying-btn-close-bg: rgba(0,0,0,0.06);
+        --flying-btn-close-hover: rgba(239,68,68,0.2);
+        --flying-btn-close-hover-text: #dc2626;
+      }
+      .flying-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 10px;
+        background: var(--flying-bg-header);
+        border-bottom: 1px solid var(--flying-border);
+        -webkit-app-region: drag;
+        user-select: none;
+      }
+      .flying-title {
+        font-weight: 600;
+        color: var(--flying-text-title);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 240px;
+      }
+      .flying-actions {
+        display: flex;
+        gap: 6px;
+        -webkit-app-region: no-drag;
+      }
+      .flying-btn {
+        padding: 4px 10px;
+        border: none;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 500;
+      }
+      .flying-btn--close {
+        background: var(--flying-btn-close-bg);
+        color: var(--flying-text);
+      }
+      .flying-btn--close:hover { background: var(--flying-btn-close-hover); color: var(--flying-btn-close-hover-text); }
+      .flying-body {
+        flex: 1;
+        padding: 10px;
+        overflow: auto;
+        min-height: 0;
+      }
+      .flying-editor {
+        width: 100%;
+        height: 100%;
+        min-height: 180px;
+        padding: 10px;
+        background: var(--flying-bg-editor);
+        border: 1px solid var(--flying-border-editor);
+        border-radius: 8px;
+        color: var(--flying-text);
+        font-size: 13px;
+        line-height: 1.5;
+        outline: none;
+        overflow-y: auto;
+      }
+      .flying-editor:empty::before {
+        content: attr(data-placeholder);
+        color: var(--flying-muted);
+      }
+      .flying-status {
+        font-size: 11px;
+        color: var(--flying-muted);
+        margin-top: 4px;
+        min-height: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="flying-header">
+      <span class="flying-title" id="flying-title">Flying Note</span>
+      <div class="flying-actions">
+        <button type="button" class="flying-btn flying-btn--close" id="flying-close">✕</button>
+      </div>
+    </header>
+    <div class="flying-body">
+      <div
+        id="flying-editor"
+        class="flying-editor"
+        contenteditable="true"
+        data-placeholder="Ketik catatan rapat di sini..."
+        spellcheck="true"
+     ></div>
+      <div class="flying-status" id="flying-status"></div>
+    </div>
+    <script>
+      (function () {
+        let group = '';
+        let fileName = '';
+
+        const titleEl = document.getElementById('flying-title');
+        const editorEl = document.getElementById('flying-editor');
+        const statusEl = document.getElementById('flying-status');
+        const closeBtn = document.getElementById('flying-close');
+
+        function setStatus(text) {
+          if (statusEl) statusEl.textContent = text || '';
+        }
+
+        function doSave() {
+          if (!group || !fileName || !window.flyingNoteAPI) return Promise.resolve(false);
+          const content = editorEl.innerHTML || '';
+          return window.flyingNoteAPI.save(group, fileName, content);
+        }
+
+        if (window.flyingNoteAPI) {
+          window.flyingNoteAPI.onInitialData(function (data) {
+            group = data.group || '';
+            fileName = data.fileName || '';
+            const name = (data.fileName || '').replace(/\.md$/, '');
+            if (titleEl) titleEl.textContent = name || 'Flying Note';
+            if (editorEl) editorEl.innerHTML = data.content || '';
+            const theme = data.theme === 'light' ? 'light' : 'dark';
+            document.body.setAttribute('data-theme', theme);
+          });
+        }
+
+        if (closeBtn) closeBtn.addEventListener('click', function () {
+          setStatus('Menyimpan…');
+          doSave().then(function () {
+            if (window.flyingNoteAPI && window.flyingNoteAPI.closeWindow) {
+              window.flyingNoteAPI.closeWindow();
+            } else {
+              window.close();
+            }
+          });
+        });
+
+        document.addEventListener('keydown', function (e) {
+          if (e.ctrlKey && e.key === 's') {
+            e.preventDefault();
+            setStatus('Menyimpan…');
+            doSave().then(function (ok) {
+              setStatus(ok ? 'Tersimpan' : '');
+              if (ok) setTimeout(function () { setStatus(''); }, 1500);
+            });
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>

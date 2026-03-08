@@ -1,0 +1,19 @@
+# Konfigurasi Edge Functions Raiho
+# Raiho memakai JWT custom (RAIHO_JWT_SECRET), bukan Supabase Auth.
+# Supabase gateway harus TIDAK memverifikasi JWT agar request sampai ke function;
+# function sendiri yang memverifikasi token dengan jose + RAIHO_JWT_SECRET.
+
+[functions.raiho-login]
+verify_jwt = false
+
+[functions.raiho-register]
+verify_jwt = false
+
+[functions.raiho-groups]
+verify_jwt = false
+
+[functions.raiho-notes]
+verify_jwt = false
+
+[functions.raiho-ai-config]
+verify_jwt = false

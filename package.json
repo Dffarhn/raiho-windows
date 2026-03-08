@@ -1,0 +1,129 @@
+{
+  "name": "raiho",
+  "version": "2.2.1",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win",
+    "build:portable": "electron-builder --win portable",
+    "build:installer": "electron-builder --win nsis"
+  },
+  "keywords": [
+    "notes",
+    "kanban",
+    "desktop"
+  ],
+  "author": "",
+  "license": "ISC",
+  "description": "Raiho — Notes & Kanban, file-based. Clean & simple.",
+  "devDependencies": {
+    "electron": "^40.6.1",
+    "electron-builder": "^25.1.8"
+  },
+  "dependencies": {
+    "sortablejs": "^1.15.7"
+  },
+  "build": {
+    "appId": "com.raiho.app",
+    "productName": "Raiho",
+    "directories": {
+      "output": "dist"
+    },
+    "asarUnpack": [
+      "assets/**/*"
+    ],
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "fileAssociations": [
+      { "ext": "js", "name": "JavaScript", "role": "Editor" },
+      { "ext": "jsx", "name": "JavaScript React", "role": "Editor" },
+      { "ext": "ts", "name": "TypeScript", "role": "Editor" },
+      { "ext": "tsx", "name": "TypeScript React", "role": "Editor" },
+      { "ext": "mjs", "name": "JavaScript Module", "role": "Editor" },
+      { "ext": "cjs", "name": "JavaScript CommonJS", "role": "Editor" },
+      { "ext": "html", "name": "HTML", "role": "Editor" },
+      { "ext": "htm", "name": "HTML", "role": "Editor" },
+      { "ext": "xhtml", "name": "XHTML", "role": "Editor" },
+      { "ext": "css", "name": "CSS", "role": "Editor" },
+      { "ext": "scss", "name": "SCSS", "role": "Editor" },
+      { "ext": "sass", "name": "Sass", "role": "Editor" },
+      { "ext": "less", "name": "Less", "role": "Editor" },
+      { "ext": "json", "name": "JSON", "role": "Editor" },
+      { "ext": "jsonc", "name": "JSONC", "role": "Editor" },
+      { "ext": "yaml", "name": "YAML", "role": "Editor" },
+      { "ext": "yml", "name": "YAML", "role": "Editor" },
+      { "ext": "toml", "name": "TOML", "role": "Editor" },
+      { "ext": "xml", "name": "XML", "role": "Editor" },
+      { "ext": "env", "name": "Env", "role": "Editor" },
+      { "ext": "md", "name": "Markdown", "role": "Editor" },
+      { "ext": "markdown", "name": "Markdown", "role": "Editor" },
+      { "ext": "rst", "name": "reStructuredText", "role": "Editor" },
+      { "ext": "txt", "name": "Text", "role": "Editor" },
+      { "ext": "text", "name": "Text", "role": "Editor" },
+      { "ext": "py", "name": "Python", "role": "Editor" },
+      { "ext": "rb", "name": "Ruby", "role": "Editor" },
+      { "ext": "php", "name": "PHP", "role": "Editor" },
+      { "ext": "sh", "name": "Shell", "role": "Editor" },
+      { "ext": "bash", "name": "Bash", "role": "Editor" },
+      { "ext": "zsh", "name": "Zsh", "role": "Editor" },
+      { "ext": "ps1", "name": "PowerShell", "role": "Editor" },
+      { "ext": "bat", "name": "Batch", "role": "Editor" },
+      { "ext": "cmd", "name": "Batch", "role": "Editor" },
+      { "ext": "c", "name": "C", "role": "Editor" },
+      { "ext": "h", "name": "C Header", "role": "Editor" },
+      { "ext": "cpp", "name": "C++", "role": "Editor" },
+      { "ext": "hpp", "name": "C++ Header", "role": "Editor" },
+      { "ext": "cc", "name": "C++", "role": "Editor" },
+      { "ext": "cxx", "name": "C++", "role": "Editor" },
+      { "ext": "cs", "name": "C#", "role": "Editor" },
+      { "ext": "java", "name": "Java", "role": "Editor" },
+      { "ext": "kt", "name": "Kotlin", "role": "Editor" },
+      { "ext": "kts", "name": "Kotlin Script", "role": "Editor" },
+      { "ext": "go", "name": "Go", "role": "Editor" },
+      { "ext": "rs", "name": "Rust", "role": "Editor" },
+      { "ext": "swift", "name": "Swift", "role": "Editor" },
+      { "ext": "sql", "name": "SQL", "role": "Editor" },
+      { "ext": "graphql", "name": "GraphQL", "role": "Editor" },
+      { "ext": "gql", "name": "GraphQL", "role": "Editor" },
+      { "ext": "vue", "name": "Vue", "role": "Editor" },
+      { "ext": "svelte", "name": "Svelte", "role": "Editor" },
+      { "ext": "ini", "name": "INI", "role": "Editor" },
+      { "ext": "cfg", "name": "Config", "role": "Editor" },
+      { "ext": "conf", "name": "Config", "role": "Editor" },
+      { "ext": "log", "name": "Log", "role": "Editor" }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/logo.ico",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Raiho",
+      "installerIcon": "assets/logo.ico",
+      "uninstallerIcon": "assets/logo.ico",
+      "installerSidebar": "assets/Logo.png",
+      "uninstallerSidebar": "assets/Logo.png",
+      "createDesktopShortcut": true,
+      "menuCategory": "Raiho",
+      "runAfterFinish": true
+    }
+  }
+}
