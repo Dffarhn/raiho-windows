@@ -1,5 +1,17 @@
-(function () {
-  const state = {
+import { createToast } from './ui/toast.js';
+import { createLoadingController } from './ui/loading.js';
+import { createDialogs } from './ui/dialogs.js';
+import { createStore } from './state/store.js';
+import { createNotesApi } from './ipc/notesApi.js';
+import { createEditor } from './editor/editor.js';
+import { createDashboardView } from './views/dashboard.js';
+import { createVaultView } from './views/vault.js';
+import { createGroupsView } from './views/groups.js';
+import { createNotesView } from './views/notes.js';
+import { createBoardView } from './views/board.js';
+
+export function initRenderer() {
+  const store = createStore({
     currentGroup: null,
     currentNoteFileName: null,
     currentNoteContent: null,
@@ -7,13 +19,16 @@
     notesInGroup: [],
     searchQuery: '',
     allTasksSelected: false,
+    dashboardSelected: true,
     boardView: false,
     boardData: null,
     boardSortables: [],
     currentGroupIsOnline: false,
     currentGroupId: null,
     currentNoteId: null,
-  };
+    currentVaultGroup: null,
+  });
+  const state = store.getState();
 
   let aiImproveSelectedInstruction = null;
   let aiGenerateSelectedPrompt = null;
@@ -28,6 +43,8 @@
   const noteEditor = document.getElementById('note-editor');
   const saveStatus = document.getElementById('save-status');
   const sidebarToggle = document.getElementById('sidebar-toggle');
+  const splitterLeft = document.getElementById('splitter-left');
+  const splitterRight = document.getElementById('splitter-right');
   const btnSelectRoot = document.getElementById('btn-select-root');
   const btnNewGroup = document.getElementById('btn-new-group');
   const btnNewNote = document.getElementById('btn-new-note');
@@ -50,6 +67,35 @@
   const panelNotes = document.getElementById('panel-notes');
   const panelEditor = document.getElementById('panel-editor');
   const panelBoard = document.getElementById('panel-board');
+  const panelDashboard = document.getElementById('panel-dashboard');
+  const dashboardSearchInput = document.getElementById('dashboard-search');
+  const dashboardResultsEl = document.getElementById('dashboard-results');
+  const dashboardResultsTitleEl = document.getElementById('dashboard-results-title');
+  const dashboardResultsMetaEl = document.getElementById('dashboard-results-meta');
+  const dashboardStatGroupsEl = document.getElementById('dashboard-stat-groups');
+  const dashboardStatNotesEl = document.getElementById('dashboard-stat-notes');
+  const dashboardStatTasksEl = document.getElementById('dashboard-stat-tasks');
+  const dashboardOpenSettingsBtn = document.getElementById('dashboard-open-settings');
+  const panelVault = document.getElementById('panel-vault');
+  const vaultSubtitleEl = document.getElementById('vault-subtitle');
+  const vaultBackDashboardBtn = document.getElementById('vault-back-dashboard');
+  const vaultAddBtn = document.getElementById('vault-add');
+  const vaultSearchInput = document.getElementById('vault-search');
+  const vaultListEl = document.getElementById('vault-list');
+  const vaultUnlockDialog = document.getElementById('vault-unlock-dialog');
+  const vaultUnlockPassword = document.getElementById('vault-unlock-password');
+  const vaultUnlockCancel = document.getElementById('vault-unlock-cancel');
+  const vaultUnlockOk = document.getElementById('vault-unlock-ok');
+  const vaultEntryDialog = document.getElementById('vault-entry-dialog');
+  const vaultEntryTitle = document.getElementById('vault-entry-title');
+  const vaultEntryFieldTitle = document.getElementById('vault-entry-field-title');
+  const vaultEntryFieldUsername = document.getElementById('vault-entry-field-username');
+  const vaultEntryFieldEmail = document.getElementById('vault-entry-field-email');
+  const vaultEntryFieldPassword = document.getElementById('vault-entry-field-password');
+  const vaultEntryFieldUrl = document.getElementById('vault-entry-field-url');
+  const vaultEntryFieldNotes = document.getElementById('vault-entry-field-notes');
+  const vaultEntryCancel = document.getElementById('vault-entry-cancel');
+  const vaultEntrySave = document.getElementById('vault-entry-save');
   const boardTitle = document.getElementById('board-title');
   const boardScroll = document.getElementById('board-scroll');
   const boardColumns = document.getElementById('board-columns');
@@ -95,6 +141,208 @@
   const btnSketch = document.getElementById('btn-sketch');
   const btnFlyingNote = document.getElementById('btn-flying-note');
 
+  const { showToast } = createToast(document.getElementById('toast-container'));
+  const { showLoading, hideLoading, withLoading } = createLoadingController({ globalLoadingEl: globalLoading });
+  const { openConfirmDialog, openInputDialog } = createDialogs({
+    dialogEl,
+    dialogTitleEl,
+    dialogInputEl,
+    dialogOkEl,
+    dialogCancelEl,
+    confirmDialogEl,
+    confirmMessageEl,
+    confirmOkEl,
+    confirmCancelEl,
+  });
+
+  const api = createNotesApi(window);
+  const editor = createEditor(
+    {
+      noteEditor,
+      noteTitle,
+      setSaveStatus: (t) => setSaveStatus(t),
+      DEBOUNCE_MS,
+    },
+    { api, store }
+  );
+
+  const dashboardView = createDashboardView(
+    {
+      dashboardSearchInput,
+      dashboardResultsEl,
+      dashboardResultsTitleEl,
+      dashboardResultsMetaEl,
+      dashboardStatGroupsEl,
+      dashboardStatNotesEl,
+      dashboardStatTasksEl,
+    },
+    {
+      api,
+      getRecentNotes,
+      escapeHtml,
+      loadMergedGroups,
+      showDashboardView,
+      hideDashboardView,
+      openGroup,
+      openNote,
+    }
+  );
+
+  const vaultView = createVaultView(
+    {
+      vaultSubtitleEl,
+      vaultSearchInput,
+      vaultListEl,
+      vaultBackDashboardBtn,
+      vaultAddBtn,
+      vaultUnlockDialog,
+      vaultUnlockPassword,
+      vaultUnlockOk,
+      vaultUnlockCancel,
+      vaultEntryDialog,
+      vaultEntryTitle,
+      vaultEntryFieldTitle,
+      vaultEntryFieldUsername,
+      vaultEntryFieldEmail,
+      vaultEntryFieldPassword,
+      vaultEntryFieldUrl,
+      vaultEntryFieldNotes,
+      vaultEntrySave,
+      vaultEntryCancel,
+    },
+    {
+      api,
+      store,
+      showToast,
+      openConfirmDialog,
+      hideDashboardView,
+      showVaultView,
+      hideVaultView,
+      openDashboard,
+      iconNote,
+      closeAllDropdowns,
+      openGroupMenuFixed,
+    }
+  );
+
+  function resetAfterDeleteCurrentGroup() {
+    state.currentGroup = null;
+    state.currentNoteFileName = null;
+    state.currentNoteContent = null;
+    state.currentNoteId = null;
+    setEditorContent('');
+    noteTitle.value = '';
+    setEditorEnabled(false);
+    noteTitle.readOnly = true;
+    btnNewNote.disabled = true;
+    if (currentGroupLabel) currentGroupLabel.textContent = 'Select a group';
+    if (crumbGroup) crumbGroup.textContent = '–';
+    if (crumbNote) crumbNote.textContent = 'No note selected';
+    updateEditorEmptyState();
+  }
+
+  const groupsView = createGroupsView(
+    { groupListEl: groupList },
+    {
+      state,
+      api,
+      iconFolder,
+      openGroupMenuFixed,
+      closeAllDropdowns,
+      openInputDialog,
+      openConfirmDialog,
+      showToast,
+      loadMergedGroups,
+      openDashboard,
+      openGroup,
+      openOnlineGroup,
+      openVaultForGroup,
+      onResetAfterDeleteCurrentGroup: resetAfterDeleteCurrentGroup,
+      setSaveStatus,
+    }
+  );
+
+  function openGroupListActivate(name, isOnline, groupId) {
+    document.querySelectorAll('#group-list li').forEach((el) => {
+      if (el.dataset.dashboard === 'true') return el.classList.toggle('active', false);
+      if (isOnline) {
+        const isActive = el.dataset.online === 'true' && el.dataset.groupId === String(groupId || '');
+        el.classList.toggle('active', isActive);
+      } else {
+        el.classList.toggle('active', el.dataset.allTasks === 'true' ? false : el.dataset.group === name);
+      }
+    });
+  }
+
+  const notesView = createNotesView(
+    {
+      noteListEl: noteList,
+      noteTitleEl: noteTitle,
+      noteSearchInput,
+      currentGroupLabel,
+      crumbGroup,
+      crumbNote,
+      btnNewNote,
+      viewTabs,
+      viewTabsBoard,
+      btnFlyingNote,
+      btnConvertToBoard,
+    },
+    {
+      state,
+      api,
+      store,
+      withLoading,
+      showToast,
+      openConfirmDialog,
+      openInputDialog,
+      closeAllDropdowns,
+      iconNote,
+      openNoteMenuFixed,
+      hideDashboardView,
+      showNotesView,
+      hideVaultView,
+      setEditorContent,
+      setEditorEnabled,
+      updateEditorEmptyState,
+      setSaveStatus,
+      flushSaveNow,
+      getEditorContent,
+      setLastNoteByGroup,
+      getLastNoteByGroup,
+      pushRecentNote,
+      saveNoteOnline,
+      deleteNoteOnline,
+      loadNotesForGroupOnline,
+      closeSettingsPage,
+      openGroupListActivate,
+    }
+  );
+
+  const boardView = createBoardView(
+    {
+      boardColumnsEl: boardColumns,
+      boardTitleEl: boardTitle,
+      taskDialog,
+      taskDialogTitleEl,
+      taskTitleInput,
+      taskDescInput,
+      taskDialogOk,
+      taskDialogCancel,
+    },
+    {
+      state,
+      api,
+      escapeHtml,
+      closeAllDropdowns,
+      openConfirmDialog,
+      showToast,
+      mergeBoards,
+      generateTaskId,
+      showBoardView,
+    }
+  );
+
   const THEME_KEY = 'notes-app-theme';
   const IMAGE_RESIZE_MIN_PX = 50;
   const IMAGE_RESIZE_STEP_PX = 40;
@@ -103,6 +351,109 @@
   const RECENT_NOTES_MAX = 10;
   const RAIHO_ONLINE_TOKEN_KEY = 'raiho_online_token';
   const RAIHO_ONLINE_USER_KEY = 'raiho_online_user';
+  const LAYOUT_WIDTHS_KEY = 'raiho-layout-widths';
+  const SIDEBAR_MIN_PX = 180;
+  const SIDEBAR_MAX_PX = 420;
+  const NOTES_MIN_PX = 220;
+  const NOTES_MAX_PX = 560;
+
+  function clamp(value, min, max) {
+    return Math.min(Math.max(value, min), max);
+  }
+
+  function readCurrentLayoutWidths() {
+    const styles = getComputedStyle(appEl);
+    const sidebarWidth = Number.parseInt(styles.getPropertyValue('--sidebar-width'), 10) || 220;
+    const notesWidth = Number.parseInt(styles.getPropertyValue('--notes-width'), 10) || 260;
+    return { sidebarWidth, notesWidth };
+  }
+
+  function applyLayoutWidths(widths) {
+    if (!appEl || !widths) return;
+    if (Number.isFinite(widths.sidebarWidth)) appEl.style.setProperty('--sidebar-width', `${Math.round(widths.sidebarWidth)}px`);
+    if (Number.isFinite(widths.notesWidth)) appEl.style.setProperty('--notes-width', `${Math.round(widths.notesWidth)}px`);
+  }
+
+  function saveLayoutWidths(widths) {
+    try {
+      localStorage.setItem(
+        LAYOUT_WIDTHS_KEY,
+        JSON.stringify({
+          sidebarWidth: Math.round(widths.sidebarWidth),
+          notesWidth: Math.round(widths.notesWidth),
+        })
+      );
+    } catch {}
+  }
+
+  function loadLayoutWidths() {
+    try {
+      const raw = localStorage.getItem(LAYOUT_WIDTHS_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return null;
+      const sidebarWidth = Number(parsed.sidebarWidth);
+      const notesWidth = Number(parsed.notesWidth);
+      if (!Number.isFinite(sidebarWidth) || !Number.isFinite(notesWidth)) return null;
+      return {
+        sidebarWidth: clamp(sidebarWidth, SIDEBAR_MIN_PX, SIDEBAR_MAX_PX),
+        notesWidth: clamp(notesWidth, NOTES_MIN_PX, NOTES_MAX_PX),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function initPanelResizers() {
+    const saved = loadLayoutWidths();
+    if (saved) applyLayoutWidths(saved);
+    if (!appEl) return;
+
+    function startResize(kind, startX) {
+      const appRect = appEl.getBoundingClientRect();
+      const initial = readCurrentLayoutWidths();
+      const splitterEl = kind === 'left' ? splitterLeft : splitterRight;
+      if (splitterEl) splitterEl.classList.add('is-dragging');
+
+      function onMove(e) {
+        const dx = e.clientX - startX;
+        if (kind === 'left') {
+          if (appEl.classList.contains('sidebar-hidden')) return;
+          const maxByViewport = Math.max(SIDEBAR_MIN_PX, appRect.width - initial.notesWidth - 260);
+          const nextSidebar = clamp(initial.sidebarWidth + dx, SIDEBAR_MIN_PX, Math.min(SIDEBAR_MAX_PX, maxByViewport));
+          applyLayoutWidths({ sidebarWidth: nextSidebar, notesWidth: initial.notesWidth });
+        } else {
+          const sidebarVisible = appEl.classList.contains('sidebar-hidden') ? 44 : initial.sidebarWidth;
+          const maxByViewport = Math.max(NOTES_MIN_PX, appRect.width - sidebarVisible - 220);
+          const nextNotes = clamp(initial.notesWidth + dx, NOTES_MIN_PX, Math.min(NOTES_MAX_PX, maxByViewport));
+          applyLayoutWidths({ sidebarWidth: initial.sidebarWidth, notesWidth: nextNotes });
+        }
+      }
+
+      function onUp() {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        if (splitterEl) splitterEl.classList.remove('is-dragging');
+        saveLayoutWidths(readCurrentLayoutWidths());
+      }
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    }
+
+    if (splitterLeft) {
+      splitterLeft.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        startResize('left', e.clientX);
+      });
+    }
+    if (splitterRight) {
+      splitterRight.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        startResize('right', e.clientX);
+      });
+    }
+  }
 
   const AI_MODEL_OPTIONS = {
     openai: [
@@ -266,41 +617,7 @@
   }
 
   function openOnlineGroup(groupId, name) {
-    if (document.getElementById('app').classList.contains('settings-open')) closeSettingsPage();
-    state.allTasksSelected = false;
-    state.boardView = false;
-    state.currentGroup = name;
-    state.currentGroupId = groupId;
-    state.currentGroupIsOnline = true;
-    state.currentNoteFileName = null;
-    state.currentNoteContent = null;
-    state.currentNoteId = null;
-    state.searchQuery = '';
-    setEditorContent('');
-    setEditorEnabled(false);
-    noteTitle.value = '';
-    noteTitle.readOnly = true;
-    setSaveStatus('');
-    updateEditorEmptyState();
-    if (noteSearchInput) noteSearchInput.value = '';
-    showNotesView();
-    if (viewTabs) {
-      viewTabs.style.display = '';
-      viewTabs.querySelectorAll('.view-tab').forEach((t) => {
-        t.classList.toggle('view-tab--active', t.dataset.view === 'notes');
-      });
-    }
-    document.querySelectorAll('#group-list li').forEach((el) => {
-      const isActive = el.dataset.online === 'true' && el.dataset.groupId === groupId;
-      el.classList.toggle('active', isActive);
-    });
-    btnNewNote.disabled = false;
-    if (currentGroupLabel) currentGroupLabel.textContent = name;
-    if (crumbGroup) crumbGroup.textContent = name;
-    loadNotesForGroupOnline(groupId);
-    if (viewTabsBoard) viewTabsBoard.style.display = 'none';
-    if (btnFlyingNote) btnFlyingNote.style.display = 'none';
-    if (btnConvertToBoard) btnConvertToBoard.style.display = 'none';
+    return notesView.openOnlineGroup(groupId, name);
   }
 
   async function loadNotesForGroupOnline(groupId) {
@@ -464,7 +781,7 @@
     setTheme(getTheme());
   }
 
-  let loadingCounter = 0;
+  // loadingCounter handled in ui/loading.js
 
   function iconFolder() {
     const span = document.createElement('span');
@@ -482,36 +799,7 @@
     return span;
   }
 
-  function openConfirmDialog(message) {
-    if (!confirmDialogEl || !confirmMessageEl || !confirmOkEl || !confirmCancelEl) return Promise.resolve(false);
-    return new Promise((resolve) => {
-      confirmMessageEl.textContent = message || 'Hapus?';
-      function cleanup(result) {
-        confirmDialogEl.classList.add('hidden');
-        confirmOkEl.removeEventListener('click', onOk);
-        confirmCancelEl.removeEventListener('click', onCancel);
-        confirmDialogEl.removeEventListener('keydown', onKeyDown, true);
-        resolve(result);
-      }
-      function onOk() {
-        cleanup(true);
-      }
-      function onCancel() {
-        cleanup(false);
-      }
-      function onKeyDown(e) {
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          onCancel();
-        }
-      }
-      confirmOkEl.addEventListener('click', onOk);
-      confirmCancelEl.addEventListener('click', onCancel);
-      confirmDialogEl.addEventListener('keydown', onKeyDown, true);
-      confirmDialogEl.classList.remove('hidden');
-      confirmCancelEl.focus();
-    });
-  }
+  // openConfirmDialog provided by ui/dialogs.js
 
   const dropdownPortal = document.getElementById('dropdown-portal');
 
@@ -601,322 +889,99 @@
     if (panelBoard) panelBoard.setAttribute('aria-hidden', 'true');
   }
 
+  function showDashboardView() {
+    state.dashboardSelected = true;
+    state.allTasksSelected = false;
+    state.boardView = false;
+    appEl.classList.add('dashboard-visible');
+    appEl.classList.remove('board-visible');
+    if (panelDashboard) panelDashboard.setAttribute('aria-hidden', 'false');
+    if (panelBoard) panelBoard.setAttribute('aria-hidden', 'true');
+  }
+
+  function hideDashboardView() {
+    state.dashboardSelected = false;
+    appEl.classList.remove('dashboard-visible');
+    if (panelDashboard) panelDashboard.setAttribute('aria-hidden', 'true');
+  }
+
+  function showVaultView() {
+    appEl.classList.add('vault-visible');
+    appEl.classList.remove('dashboard-visible');
+    appEl.classList.remove('board-visible');
+    if (panelVault) panelVault.setAttribute('aria-hidden', 'false');
+    if (panelDashboard) panelDashboard.setAttribute('aria-hidden', 'true');
+    if (panelBoard) panelBoard.setAttribute('aria-hidden', 'true');
+  }
+
+  function hideVaultView() {
+    appEl.classList.remove('vault-visible');
+    if (panelVault) panelVault.setAttribute('aria-hidden', 'true');
+  }
+
+  // board/kanban UI extracted to views/board.js
   function destroyBoardSortables() {
+    // kept for call sites; actual teardown handled inside boardView
     state.boardSortables.forEach((s) => s.destroy());
     state.boardSortables = [];
   }
 
   function loadSortableJS() {
-    if (typeof window.Sortable !== 'undefined') return Promise.resolve();
-    return new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = 'https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js';
-      script.onload = () => resolve();
-      script.onerror = () => reject(new Error('Failed to load Sortable'));
-      document.head.appendChild(script);
-    });
+    return boardView.ensureSortableReady();
   }
 
   function renderBoard(data, options = {}) {
-    const { showGroupBadge = false, onAddTaskColumnId = null } = options;
-    if (!boardColumns || !data || !data.columns) return;
-    destroyBoardSortables();
-    boardColumns.innerHTML = '';
-    const groupName = state.currentGroup;
-    const isAllTasks = state.allTasksSelected;
-
-    data.columns.forEach((col) => {
-      const colEl = document.createElement('div');
-      colEl.className = 'board-column';
-      colEl.dataset.columnId = col.id;
-      colEl.innerHTML = `
-        <div class="board-column__header">
-          <span>${escapeHtml(col.title)}</span>
-          <span class="board-column__count">${(col.tasks || []).length}</span>
-        </div>
-        <div class="board-column__list" data-column-id="${col.id}"></div>
-        <div class="board-column__footer">
-          <button type="button" class="btn btn--secondary board-add-task-btn" data-column-id="${col.id}" style="width:100%;font-size:12px">＋ Add Task</button>
-        </div>
-      `;
-      const listEl = colEl.querySelector('.board-column__list');
-      (col.tasks || []).forEach((task) => {
-        const card = createTaskCard(task, showGroupBadge, groupName, isAllTasks);
-        listEl.appendChild(card);
-      });
-      boardColumns.appendChild(colEl);
-
-      const addBtn = colEl.querySelector('.board-add-task-btn');
-      if (addBtn) {
-        addBtn.addEventListener('click', () => openTaskDialog(col.id));
-      }
-    });
-
-    if (typeof Sortable !== 'undefined') {
-      const groupNameForSortable = isAllTasks ? 'all-tasks-board' : 'group-board';
-      data.columns.forEach((col) => {
-        const listEl = boardColumns.querySelector(`.board-column__list[data-column-id="${col.id}"]`);
-        if (!listEl) return;
-        const sortable = new Sortable(listEl, {
-          group: groupNameForSortable,
-          animation: 150,
-          ghostClass: 'sortable-ghost',
-          onEnd(evt) {
-            const taskId = evt.item.dataset.taskId;
-            const taskGroup = evt.item.dataset.taskGroup;
-            const toColId = evt.to.dataset.columnId;
-            if (!taskId || !toColId) return;
-            if (isAllTasks && taskGroup) {
-              updateTaskStatus(taskId, taskGroup, toColId);
-            } else if (groupName) {
-              moveTaskInBoard(groupName, taskId, toColId);
-            }
-          },
-        });
-        state.boardSortables.push(sortable);
-      });
-    }
-  }
-
-  function createTaskCard(task, showGroupBadge, currentGroup, isAllTasks) {
-    const div = document.createElement('div');
-    div.className = 'board-task';
-    div.dataset.taskId = task.id;
-    if (task.group) div.dataset.taskGroup = task.group;
-    const dateStr = task.createdAt ? new Date(task.createdAt).toLocaleDateString() : '';
-    const badge = showGroupBadge && task.group
-      ? `<span class="task-badge">${escapeHtml(task.group)}</span>`
-      : '';
-    div.innerHTML = `
-      <div class="board-task__title">${escapeHtml(task.title || 'Untitled')}</div>
-      ${task.description ? `<div class="board-task__desc">${escapeHtml(task.description)}</div>` : ''}
-      <div class="board-task__meta">
-        <span class="board-task__date">${escapeHtml(dateStr)}</span>
-        ${badge}
-        <div class="board-task__menu-wrap">
-          <button type="button" class="board-task__menu-btn" aria-label="Menu">⋯</button>
-        </div>
-      </div>
-    `;
-    const menuWrap = div.querySelector('.board-task__menu-wrap');
-    const menuBtn = div.querySelector('.board-task__menu-btn');
-    if (menuBtn && menuWrap) {
-      menuBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        e.preventDefault();
-        closeAllDropdowns();
-        const dd = document.createElement('div');
-        dd.className = 'item-menu__dropdown open';
-        const editBtn = document.createElement('button');
-        editBtn.type = 'button';
-        editBtn.textContent = 'Edit';
-        editBtn.addEventListener('click', () => {
-          dd.remove();
-          openTaskDialog(null, task, task.group || currentGroup);
-        });
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.textContent = 'Delete';
-        delBtn.setAttribute('data-action', 'delete');
-        delBtn.addEventListener('click', () => {
-          dd.remove();
-          deleteTask(task.id, task.group || currentGroup);
-        });
-        dd.appendChild(editBtn);
-        dd.appendChild(delBtn);
-        menuWrap.appendChild(dd);
-        document.addEventListener('click', function closeMenu() {
-          dd.remove();
-          document.removeEventListener('click', closeMenu);
-        }, { once: true });
-      });
-    }
-    return div;
+    return boardView.renderBoard(data, options);
   }
 
   function openTaskDialog(columnId, existingTask, groupName) {
-    const group = groupName || state.currentGroup;
-    if (!group && !state.allTasksSelected) return;
-    const isEdit = !!existingTask;
-    taskDialogTitleEl.textContent = isEdit ? 'Edit Task' : 'New Task';
-    taskTitleInput.value = isEdit ? existingTask.title : '';
-    taskDescInput.value = isEdit ? (existingTask.description || '') : '';
-    taskDialog.classList.remove('hidden');
-    taskTitleInput.focus();
-    function cleanup() {
-      taskDialog.classList.add('hidden');
-      taskDialogOk.removeEventListener('click', onOk);
-      taskDialogCancel.removeEventListener('click', onCancel);
-      taskDialog.removeEventListener('keydown', onKeyDown, true);
-    }
-    function onOk() {
-      const title = taskTitleInput.value.trim();
-      if (!title) {
-        cleanup();
-        return;
-      }
-      const description = taskDescInput.value.trim();
-      if (isEdit) {
-        updateTask(existingTask.id, group, { title, description });
-      } else {
-        const task = {
-          id: generateTaskId(),
-          title,
-          description: description || '',
-          createdAt: new Date().toISOString(),
-        };
-        addTaskToColumn(group, columnId, task);
-      }
-      cleanup();
-    }
-    function onCancel() {
-      cleanup();
-    }
-    function onKeyDown(e) {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        onOk();
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        onCancel();
-      }
-    }
-    taskDialogOk.addEventListener('click', onOk);
-    taskDialogCancel.addEventListener('click', onCancel);
-    taskDialog.addEventListener('keydown', onKeyDown, true);
-  }
-
-  function addTaskToColumn(groupName, columnId, task) {
-    const board = state.boardData;
-    if (!board) return;
-    const col = board.columns.find((c) => c.id === columnId);
-    if (!col) return;
-    col.tasks.push(task);
-    persistBoard(groupName);
-    renderBoard(state.boardData, { showGroupBadge: state.allTasksSelected });
-  }
-
-  function updateTask(taskId, groupName, patch) {
-    const board = state.boardData;
-    if (!board && !state.allTasksSelected) return;
-    if (state.allTasksSelected) {
-      window.notesAPI.loadBoard(groupName).then((boardData) => {
-        const col = boardData.columns.find((c) => c.tasks.some((t) => t.id === taskId));
-        if (!col) return;
-        const task = col.tasks.find((t) => t.id === taskId);
-        if (!task) return;
-        Object.assign(task, patch);
-        window.notesAPI.saveBoard(groupName, boardData).then(() => {
-          loadAllTasksBoard();
-        });
-      });
-      return;
-    }
-    const col = board.columns.find((c) => c.tasks.some((t) => t.id === taskId));
-    if (!col) return;
-    const task = col.tasks.find((t) => t.id === taskId);
-    if (!task) return;
-    Object.assign(task, patch);
-    persistBoard(groupName);
-    renderBoard(state.boardData, { showGroupBadge: false });
-  }
-
-  function deleteTask(taskId, groupName) {
-    if (state.allTasksSelected) {
-      window.notesAPI.loadBoard(groupName).then((boardData) => {
-        for (const col of boardData.columns) {
-          const idx = col.tasks.findIndex((t) => t.id === taskId);
-          if (idx !== -1) {
-            col.tasks.splice(idx, 1);
-            break;
-          }
-        }
-        window.notesAPI.saveBoard(groupName, boardData).then(() => loadAllTasksBoard());
-      });
-      return;
-    }
-    const board = state.boardData;
-    if (!board) return;
-    for (const col of board.columns) {
-      const idx = col.tasks.findIndex((t) => t.id === taskId);
-      if (idx !== -1) {
-        col.tasks.splice(idx, 1);
-        persistBoard(groupName);
-        renderBoard(state.boardData, { showGroupBadge: false });
-        return;
-      }
-    }
-  }
-
-  function moveTaskInBoard(groupName, taskId, toColumnId) {
-    const board = state.boardData;
-    if (!board) return;
-    let task = null;
-    for (const col of board.columns) {
-      const idx = col.tasks.findIndex((t) => t.id === taskId);
-      if (idx !== -1) {
-        task = col.tasks.splice(idx, 1)[0];
-        break;
-      }
-    }
-    if (!task) return;
-    const toCol = board.columns.find((c) => c.id === toColumnId);
-    if (!toCol) return;
-    toCol.tasks.push(task);
-    persistBoard(groupName);
-    renderBoard(state.boardData, { showGroupBadge: false });
-  }
-
-  function updateTaskStatus(taskId, groupName, newColumnId) {
-    window.notesAPI.loadBoard(groupName).then((boardData) => {
-      let task = null;
-      for (const col of boardData.columns) {
-        const idx = col.tasks.findIndex((t) => t.id === taskId);
-        if (idx !== -1) {
-          task = col.tasks.splice(idx, 1)[0];
-          break;
-        }
-      }
-      if (!task) return;
-      const toCol = boardData.columns.find((c) => c.id === newColumnId);
-      if (!toCol) return;
-      toCol.tasks.push(task);
-      window.notesAPI.saveBoard(groupName, boardData).then(() => loadAllTasksBoard());
-    });
+    return boardView.openTaskDialog(columnId, existingTask, groupName);
   }
 
   function persistBoard(groupName) {
-    if (!groupName || !state.boardData) return;
-    window.notesAPI.saveBoard(groupName, state.boardData);
+    return boardView.persistBoard(groupName);
   }
 
   function loadAllTasksBoard() {
-    window.notesAPI.loadAllBoards().then((groupsWithBoards) => {
-      const merged = mergeBoards(groupsWithBoards);
-      state.boardData = merged;
-      boardTitle.textContent = 'All Tasks';
-      boardAddTaskBtn.disabled = true;
-      renderBoard(merged, { showGroupBadge: true });
-    });
+    return boardView.loadAllTasksBoard();
   }
 
   function openAllTasks() {
-    state.allTasksSelected = true;
+    // legacy: UI entry diganti Dashboard, jadi diarahkan ke sana
+    openDashboard();
+  }
+
+  function openDashboard() {
+    hideVaultView();
     state.currentGroup = null;
-    state.boardView = true;
+    state.currentNoteFileName = null;
+    state.currentNoteContent = null;
+    state.currentNoteId = null;
+    state.currentGroupIsOnline = false;
+    state.currentGroupId = null;
+    state.boardView = false;
+    state.allTasksSelected = false;
+    setSaveStatus('');
     noteList.innerHTML = '';
     noteTitle.value = '';
     setEditorContent('');
     setEditorEnabled(false);
     noteTitle.readOnly = true;
     btnNewNote.disabled = true;
-    if (currentGroupLabel) currentGroupLabel.textContent = 'All Tasks';
+    if (currentGroupLabel) currentGroupLabel.textContent = 'Dashboard';
+    if (crumbGroup) crumbGroup.textContent = '–';
+    if (crumbNote) crumbNote.textContent = 'No note selected';
     if (viewTabs) viewTabs.style.display = 'none';
-    showBoardView();
-    loadSortableJS().then(loadAllTasksBoard).catch(loadAllTasksBoard);
+    showDashboardView();
     document.querySelectorAll('#group-list li').forEach((el) => {
-      el.classList.toggle('active', el.dataset.allTasks === 'true');
+      el.classList.toggle('active', el.dataset.dashboard === 'true');
     });
+    dashboardView.open();
+  }
+
+  // Dashboard & Vault view logic extracted to views/*
+  async function openVaultForGroup(groupPath) {
+    return vaultView.openForGroup(groupPath);
   }
 
   function escapeHtml(text) {
@@ -927,16 +992,18 @@
 
   /**
    * Mengonversi hasil AI ke HTML editor Raiho: escape, newline -> <br>,
-   * **teks** -> <strong>, *teks* -> <em>. Agar format cocok dengan editor & Board.
+   * Buang marker markdown sederhana agar tidak memunculkan tag <em>/<strong>.
    */
   function aiResultToHtml(rawText) {
     if (rawText == null || typeof rawText !== 'string') return '';
     let s = escapeHtml(rawText);
     s = s.replace(/\n/g, '<br>');
-    s = s.replace(/\*\*([\s\S]*?)\*\*/g, '<strong>$1</strong>');
-    s = s.replace(/\*([^*<]+?)\*/g, '<em>$1</em>');
+    s = s.replace(/\*\*([\s\S]*?)\*\*/g, '$1');
+    s = s.replace(/\*([^*<]+?)\*/g, '$1');
     return s;
   }
+
+  // normalizeEditorHtml handled by editor module
 
   function getEditorContent() {
     if (!noteEditor) return '';
@@ -1175,7 +1242,8 @@
     const base64 = dataUrl.replace(/^data:image\/\w+;base64,/, '');
     window.notesAPI.savePastedImage(state.currentGroup, base64).then((res) => {
       if (!res.ok) return;
-      const src = `note-asset://${encodeURIComponent(state.currentGroup)}/${res.relativePath}`;
+      const groupHost = encodeURIComponent(String(state.currentGroup || '').replace(/\//g, '~'));
+      const src = `note-asset://${groupHost}/${res.relativePath}`;
       const img = document.createElement('img');
       img.src = src;
       img.alt = 'Sketch';
@@ -1185,28 +1253,7 @@
     });
   }
 
-  function showLoading() {
-    loadingCounter += 1;
-    if (!globalLoading) return;
-    globalLoading.classList.remove('hidden');
-    globalLoading.classList.add('loading--visible');
-  }
-
-  function hideLoading() {
-    loadingCounter = Math.max(loadingCounter - 1, 0);
-    if (!globalLoading || loadingCounter > 0) return;
-    globalLoading.classList.remove('loading--visible');
-    globalLoading.classList.add('hidden');
-  }
-
-  async function withLoading(fn) {
-    showLoading();
-    try {
-      return await fn();
-    } finally {
-      hideLoading();
-    }
-  }
+  // showLoading/hideLoading/withLoading provided by ui/loading.js
 
   function getEditorPlainText() {
     const content = getEditorContent();
@@ -1297,61 +1344,7 @@
     });
   }
 
-  function openInputDialog({ title, placeholder, initialValue }) {
-    if (!dialogEl || !dialogTitleEl || !dialogInputEl || !dialogOkEl || !dialogCancelEl) {
-      // Fallback: do nothing
-      return Promise.resolve(null);
-    }
-
-    return new Promise((resolve) => {
-      dialogTitleEl.textContent = title || '';
-      dialogInputEl.value = initialValue || '';
-      dialogInputEl.placeholder = placeholder || '';
-
-      function cleanup(result) {
-        dialogEl.classList.add('hidden');
-        dialogInputEl.value = '';
-        dialogInputEl.placeholder = '';
-        dialogOkEl.removeEventListener('click', onOk);
-        dialogCancelEl.removeEventListener('click', onCancel);
-        dialogEl.removeEventListener('keydown', onKeyDown, true);
-        resolve(result);
-      }
-
-      function onOk() {
-        const value = dialogInputEl.value.trim();
-        if (!value) {
-          cleanup(null);
-        } else {
-          cleanup(value);
-        }
-      }
-
-      function onCancel() {
-        cleanup(null);
-      }
-
-      function onKeyDown(e) {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          onOk();
-        } else if (e.key === 'Escape') {
-          e.preventDefault();
-          onCancel();
-        }
-      }
-
-      dialogOkEl.addEventListener('click', onOk);
-      dialogCancelEl.addEventListener('click', onCancel);
-      dialogEl.addEventListener('keydown', onKeyDown, true);
-
-      dialogEl.classList.remove('hidden');
-      setTimeout(() => {
-        dialogInputEl.focus();
-        dialogInputEl.select();
-      }, 0);
-    });
-  }
+  // openInputDialog provided by ui/dialogs.js
 
   function showRootPrompt() {
     rootPrompt.classList.remove('hidden');
@@ -1367,523 +1360,52 @@
     saveStatus.textContent = text;
   }
 
-  let toastTimeoutIds = [];
-  function showToast(type, message) {
-    const container = document.getElementById('toast-container');
-    if (!container) return;
-    const el = document.createElement('div');
-    el.className = 'toast toast--' + (type === 'success' ? 'success' : type === 'error' ? 'error' : 'info');
-    el.setAttribute('role', 'alert');
-    el.textContent = message;
-    container.appendChild(el);
-    const id = setTimeout(() => {
-      el.remove();
-      toastTimeoutIds = toastTimeoutIds.filter((i) => i !== id);
-    }, 4000);
-    toastTimeoutIds.push(id);
-  }
+  // showToast provided by ui/toast.js
 
-  function renderGroupsFromMerged(merged) {
-    if (!groupList) return;
-    groupList.innerHTML = '';
-    const mergedLocal = (merged && merged.local) || [];
-    const mergedOnline = (merged && merged.online) || [];
-
-    const allTasksLi = document.createElement('li');
-    allTasksLi.className = 'list-item list-item--group' + (state.allTasksSelected ? ' active' : '');
-    allTasksLi.dataset.allTasks = 'true';
-    const allTasksInner = document.createElement('div');
-    allTasksInner.className = 'list-item__inner';
-    const allTasksIcon = document.createElement('span');
-    allTasksIcon.className = 'item-icon';
-    allTasksIcon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>';
-    const allTasksContent = document.createElement('div');
-    allTasksContent.className = 'list-item__content';
-    const allTasksTitle = document.createElement('span');
-    allTasksTitle.className = 'list-item__title';
-    allTasksTitle.textContent = 'All Tasks';
-    allTasksContent.appendChild(allTasksTitle);
-    allTasksInner.appendChild(allTasksIcon);
-    allTasksInner.appendChild(allTasksContent);
-    allTasksLi.appendChild(allTasksInner);
-    allTasksLi.addEventListener('click', (e) => {
-      if (!e.target.closest('.item-menu')) openAllTasks();
-    });
-    groupList.appendChild(allTasksLi);
-
-    mergedLocal.forEach((name) => {
-      const li = document.createElement('li');
-      li.className = 'list-item list-item--group' + (!state.allTasksSelected && !state.currentGroupIsOnline && state.currentGroup === name ? ' active' : '');
-      li.dataset.group = name;
-      li.dataset.online = 'false';
-
-      const inner = document.createElement('div');
-      inner.className = 'list-item__inner';
-
-      inner.appendChild(iconFolder());
-
-      const content = document.createElement('div');
-      content.className = 'list-item__content';
-      const titleSpan = document.createElement('span');
-      titleSpan.className = 'list-item__title';
-      titleSpan.textContent = name;
-      content.appendChild(titleSpan);
-      const badgeLocal = document.createElement('span');
-      badgeLocal.className = 'list-item__type-badge list-item__type-badge--local';
-      badgeLocal.textContent = 'Lokal';
-      content.appendChild(badgeLocal);
-      inner.appendChild(content);
-
-      const menuWrapper = document.createElement('div');
-      menuWrapper.className = 'item-menu__wrapper';
-      const menuBtn = document.createElement('button');
-      menuBtn.type = 'button';
-      menuBtn.className = 'item-menu';
-      menuBtn.setAttribute('aria-label', 'Menu');
-      menuBtn.innerHTML = '<span class="item-menu__icon">⋯</span>';
-
-      const dropdown = document.createElement('div');
-      dropdown.className = 'item-menu__dropdown';
-      const btnRename = document.createElement('button');
-      btnRename.type = 'button';
-      btnRename.setAttribute('data-action', 'rename');
-      btnRename.textContent = 'Rename';
-      btnRename.addEventListener('click', (e) => {
-        e.stopPropagation();
-        closeAllDropdowns();
-        openInputDialog({ title: 'Rename group', placeholder: 'Nama group', initialValue: name }).then(
-          (newName) => {
-            if (!newName || newName.trim() === name) return;
-            window.notesAPI.renameGroup(name, newName.trim()).then(async (res) => {
-              if (res.ok) {
-                if (state.currentGroup === name) state.currentGroup = res.name;
-                const groupsNext = await loadMergedGroups();
-                renderGroupsFromMerged(groupsNext);
-                if (state.currentGroup) loadNotesForGroup(state.currentGroup);
-              } else {
-                showToast('error', res.error || 'Gagal mengganti nama grup.');
-              }
-            });
-          }
-        );
-      });
-      const btnFileTemplate = document.createElement('button');
-      btnFileTemplate.type = 'button';
-      btnFileTemplate.setAttribute('data-action', 'fileTemplate');
-      btnFileTemplate.textContent = 'Setting nama file';
-      btnFileTemplate.addEventListener('click', (e) => {
-        e.stopPropagation();
-        closeAllDropdowns();
-        window.notesAPI.getGroupFileTemplate(name).then((current) => {
-          openInputDialog({
-            title: 'Nama file generated (kosongkan = default)',
-            placeholder: 'Contoh: Rapat-{date}-{n}. Placeholder: {date} {time} {n} {title}',
-            initialValue: current || '',
-          }).then((value) => {
-            window.notesAPI.setGroupFileTemplate(name, value == null ? '' : value);
-          });
-        });
-      });
-      const btnDelete = document.createElement('button');
-      btnDelete.type = 'button';
-      btnDelete.setAttribute('data-action', 'delete');
-      btnDelete.textContent = 'Delete';
-      btnDelete.addEventListener('click', (e) => {
-        e.stopPropagation();
-        closeAllDropdowns();
-        openConfirmDialog('Hapus group "' + name + '" dan semua note di dalamnya?').then((yes) => {
-          if (!yes) return;
-          window.notesAPI.deleteGroup(name).then((res) => {
-            if (res.ok) {
-              if (state.currentGroup === name) {
-                state.currentGroup = null;
-                state.currentNoteFileName = null;
-                setEditorContent('');
-                noteTitle.value = '';
-                setEditorEnabled(false);
-                noteTitle.readOnly = true;
-                btnNewNote.disabled = true;
-                if (currentGroupLabel) currentGroupLabel.textContent = 'Select a group';
-                if (crumbGroup) crumbGroup.textContent = '–';
-                if (crumbNote) crumbNote.textContent = 'No note selected';
-                setSaveStatus('');
-              }
-              loadMergedGroups().then((m) => renderGroupsFromMerged(m));
-              if (state.currentGroup) loadNotesForGroup(state.currentGroup);
-            } else {
-              showToast('error', res.error || 'Gagal menghapus grup.');
-            }
-          });
-        });
-      });
-      dropdown.appendChild(btnRename);
-      dropdown.appendChild(btnFileTemplate);
-      dropdown.appendChild(btnDelete);
-      menuWrapper.appendChild(menuBtn);
-      menuWrapper.appendChild(dropdown);
-      inner.appendChild(menuWrapper);
-
-      menuWrapper.addEventListener('mousedown', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openGroupMenuFixed(dropdown, menuBtn);
-      });
-      menuWrapper.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-      });
-
-      li.appendChild(inner);
-      li.addEventListener('click', (e) => {
-        if (e.target.closest('.item-menu__wrapper') || e.target.closest('.item-menu__dropdown')) return;
-        openGroup(name);
-      });
-      groupList.appendChild(li);
-    });
-
-    mergedOnline.forEach(({ id, name }) => {
-      const li = document.createElement('li');
-      li.className = 'list-item list-item--group list-item--group-online' + (!state.allTasksSelected && state.currentGroupIsOnline && state.currentGroupId === id ? ' active' : '');
-      li.dataset.group = name;
-      li.dataset.groupId = id;
-      li.dataset.online = 'true';
-      const inner = document.createElement('div');
-      inner.className = 'list-item__inner';
-      inner.appendChild(iconFolder());
-      const content = document.createElement('div');
-      content.className = 'list-item__content';
-      const titleSpan = document.createElement('span');
-      titleSpan.className = 'list-item__title';
-      titleSpan.textContent = name;
-      content.appendChild(titleSpan);
-      const badgeOnline = document.createElement('span');
-      badgeOnline.className = 'list-item__type-badge list-item__type-badge--online';
-      badgeOnline.textContent = 'Online';
-      content.appendChild(badgeOnline);
-      inner.appendChild(content);
-      li.appendChild(inner);
-      li.addEventListener('click', () => openOnlineGroup(id, name));
-      groupList.appendChild(li);
-    });
-    applySidebarGroupFilter();
-  }
-
-  function getSidebarGroupFilter() {
-    const active = document.querySelector('.sidebar__filter-btn.active');
-    return (active && active.dataset.filter) || 'all';
-  }
-
-  function applySidebarGroupFilter() {
-    const searchEl = document.getElementById('sidebar-group-search');
-    const query = (searchEl && searchEl.value || '').trim().toLowerCase();
-    const filter = getSidebarGroupFilter();
-    if (!groupList) return;
-    groupList.querySelectorAll('li').forEach((li) => {
-      const titleEl = li.querySelector('.list-item__title');
-      const title = (titleEl && titleEl.textContent || '').trim().toLowerCase();
-      const matchText = !query || title.includes(query);
-      const isAllTasks = li.dataset.allTasks === 'true';
-      const isOnline = li.dataset.online === 'true';
-      const matchType = isAllTasks || filter === 'all' || (filter === 'local' && !isOnline) || (filter === 'online' && isOnline);
-      li.classList.toggle('list-item--filtered-hidden', !(matchText && matchType));
-    });
-  }
-
-  function renderGroups(groups) {
-    renderGroupsFromMerged({ local: Array.isArray(groups) ? groups : [], online: [] });
-  }
+  // groups sidebar UI extracted to views/groups.js
 
   function renderNotes(notes) {
-    noteList.innerHTML = '';
-    notes.forEach((note) => {
-      const { fileName, displayName, updatedAt } = note;
-      const li = document.createElement('li');
-      li.className = 'list-item list-item--note' + (state.currentNoteFileName === fileName ? ' active' : '');
-      li.dataset.file = fileName;
-      if (note.id) li.dataset.noteId = note.id;
-
-      const inner = document.createElement('div');
-      inner.className = 'list-item__inner';
-
-      inner.appendChild(iconNote());
-
-      const content = document.createElement('div');
-      content.className = 'list-item__content';
-      const titleEl = document.createElement('div');
-      titleEl.className = 'list-item__title';
-      titleEl.textContent = displayName;
-      const metaEl = document.createElement('div');
-      metaEl.className = 'list-item__meta';
-      metaEl.textContent = updatedAt ? new Date(updatedAt).toLocaleString() : '';
-      content.appendChild(titleEl);
-      content.appendChild(metaEl);
-      inner.appendChild(content);
-
-      const menuWrapper = document.createElement('div');
-      menuWrapper.className = 'item-menu__wrapper';
-      const menuBtn = document.createElement('button');
-      menuBtn.type = 'button';
-      menuBtn.className = 'item-menu';
-      menuBtn.setAttribute('aria-label', 'Menu');
-      menuBtn.innerHTML = '<span class="item-menu__icon">⋯</span>';
-
-      const dropdown = document.createElement('div');
-      dropdown.className = 'item-menu__dropdown';
-      const btnRename = document.createElement('button');
-      btnRename.type = 'button';
-      btnRename.setAttribute('data-action', 'rename');
-      btnRename.textContent = 'Rename';
-      btnRename.addEventListener('click', (e) => {
-        e.stopPropagation();
-        closeAllDropdowns();
-        openInputDialog({
-          title: 'Rename note',
-          placeholder: 'Nama note',
-          initialValue: displayName,
-        }).then((newName) => {
-          if (!newName || newName.trim() === displayName) return;
-          if (state.currentGroupIsOnline && state.currentGroupId) {
-            const noteId = note.id || fileName;
-            const noteObj = state.notesInGroup.find((n) => (n.id || n.fileName) === noteId);
-            const content = (noteObj && noteObj.content) != null ? noteObj.content : (state.currentNoteId === noteId ? getEditorContent() : '');
-            saveNoteOnline(noteId, newName.trim(), content).then(() => {
-              if (state.currentNoteFileName === fileName || state.currentNoteId === noteId) {
-                if (noteTitle) noteTitle.value = newName.trim();
-              }
-              const idx = state.notesInGroup.findIndex((n) => (n.id || n.fileName) === noteId);
-              if (idx >= 0) state.notesInGroup[idx].displayName = newName.trim();
-              applySearchFilter();
-            });
-            return;
-          }
-          const newFileName =
-            newName.trim().replace(/[/\\:*?"<>|]/g, '-').replace(/-+/g, '-') + '.md';
-          window.notesAPI.renameNote(state.currentGroup, fileName, newFileName).then((res) => {
-            if (res.ok) {
-              if (state.currentNoteFileName === fileName) state.currentNoteFileName = res.fileName;
-              loadNotesForGroup(state.currentGroup);
-              if (noteTitle) noteTitle.value = res.fileName.replace(/\.md$/, '');
-            } else {
-              showToast('error', res.error || 'Gagal mengganti nama note.');
-            }
-          });
-        });
-      });
-      const btnDelete = document.createElement('button');
-      btnDelete.type = 'button';
-      btnDelete.setAttribute('data-action', 'delete');
-      btnDelete.textContent = 'Delete';
-      btnDelete.addEventListener('click', (e) => {
-        e.stopPropagation();
-        closeAllDropdowns();
-        openConfirmDialog('Hapus note "' + displayName + '"?').then((yes) => {
-          if (!yes) return;
-          if (state.currentGroupIsOnline && state.currentGroupId) {
-            const noteId = note.id || fileName;
-            deleteNoteOnline(noteId).then((ok) => {
-              if (ok) {
-                showToast('success', 'Note dihapus.');
-                if (state.currentNoteFileName === fileName || state.currentNoteId === noteId) {
-                  state.currentNoteFileName = null;
-                  state.currentNoteId = null;
-                  state.currentNoteContent = null;
-                  setEditorContent('');
-                  noteTitle.value = '';
-                  setEditorEnabled(false);
-                  noteTitle.readOnly = true;
-                  if (crumbNote) crumbNote.textContent = 'No note selected';
-                  setSaveStatus('');
-                  updateEditorEmptyState();
-                }
-                state.notesInGroup = state.notesInGroup.filter((n) => (n.id || n.fileName) !== noteId);
-                applySearchFilter();
-              } else {
-                showToast('error', 'Gagal menghapus note. Coba lagi.');
-              }
-            });
-            return;
-          }
-          window.notesAPI.deleteNote(state.currentGroup, fileName).then((res) => {
-            if (res.ok) {
-              if (state.currentNoteFileName === fileName) {
-                state.currentNoteFileName = null;
-                state.currentNoteContent = null;
-                setEditorContent('');
-                noteTitle.value = '';
-                setEditorEnabled(false);
-                noteTitle.readOnly = true;
-                if (crumbNote) crumbNote.textContent = 'No note selected';
-                setSaveStatus('');
-                updateEditorEmptyState();
-              }
-              loadNotesForGroup(state.currentGroup);
-            } else {
-              showToast('error', res.error || 'Gagal menghapus note.');
-            }
-          });
-        });
-      });
-      dropdown.appendChild(btnRename);
-      dropdown.appendChild(btnDelete);
-
-      menuWrapper.appendChild(menuBtn);
-      menuWrapper.appendChild(dropdown);
-      inner.appendChild(menuWrapper);
-
-      menuWrapper.addEventListener('mousedown', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openNoteMenuFixed(dropdown, menuBtn, fileName, displayName);
-      });
-      menuWrapper.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-      });
-
-      li.appendChild(inner);
-      li.addEventListener('click', (e) => {
-        if (e.target.closest('.item-menu__wrapper') || e.target.closest('.item-menu__dropdown')) return;
-        openNote(fileName);
-      });
-      noteList.appendChild(li);
-    });
+    return notesView.renderNotes(notes);
   }
 
   function openGroup(name) {
-    if (document.getElementById('app').classList.contains('settings-open')) closeSettingsPage();
-    state.allTasksSelected = false;
-    state.boardView = false;
-    state.currentGroupIsOnline = false;
-    state.currentGroupId = null;
-    state.currentGroup = name;
-    state.currentNoteFileName = null;
-    state.currentNoteContent = null;
-    state.currentNoteId = null;
-    state.searchQuery = '';
-    setEditorContent('');
-    setEditorEnabled(false);
-    noteTitle.value = '';
-    noteTitle.readOnly = true;
-    setSaveStatus('');
-    updateEditorEmptyState();
-    if (noteSearchInput) noteSearchInput.value = '';
-    showNotesView();
-    if (viewTabs) {
-      viewTabs.style.display = '';
-      viewTabs.querySelectorAll('.view-tab').forEach((t) => {
-        t.classList.toggle('view-tab--active', t.dataset.view === 'notes');
-      });
-    }
-    document.querySelectorAll('#group-list li').forEach((el) => {
-      el.classList.toggle('active', el.dataset.allTasks === 'true' ? false : el.dataset.group === name);
-    });
-    btnNewNote.disabled = false;
-    if (currentGroupLabel) currentGroupLabel.textContent = name;
-    if (crumbGroup) crumbGroup.textContent = name;
-    if (viewTabsBoard) viewTabsBoard.style.display = '';
-    if (btnFlyingNote) btnFlyingNote.style.display = '';
-    if (btnConvertToBoard) btnConvertToBoard.style.display = '';
-    loadNotesForGroup(name);
+    return notesView.openGroup(name);
   }
 
   function applySearchFilter() {
-    const q = (state.searchQuery || '').trim().toLowerCase();
-    const list = q
-      ? state.notesInGroup.filter(
-          (n) =>
-            (n.displayName && n.displayName.toLowerCase().includes(q)) ||
-            (n.fileName && n.fileName.toLowerCase().includes(q))
-        )
-      : state.notesInGroup;
-    renderNotes(list);
+    return notesView.applySearchFilter();
   }
 
   function loadNotesForGroup(group) {
-    if (state.currentGroupIsOnline && state.currentGroupId) {
-      loadNotesForGroupOnline(state.currentGroupId);
-      return Promise.resolve();
-    }
-    return withLoading(() =>
-      window.notesAPI.listNotes(group).then((notes) => {
-        state.notesInGroup = notes || [];
-        applySearchFilter();
-        const lastByGroup = getLastNoteByGroup();
-        const lastFileName = lastByGroup[group];
-        if (lastFileName && state.notesInGroup.some((n) => n.fileName === lastFileName)) {
-          openNote(lastFileName);
-        } else {
-          updateEditorEmptyState();
-        }
-      })
-    );
+    return notesView.loadNotesForGroup(group);
   }
 
   function openNote(fileName) {
-    if (!state.currentGroup) return;
-    state.currentNoteFileName = fileName;
-    state.currentNoteContent = null;
-    if (state.currentGroupIsOnline) {
-      state.currentNoteId = fileName;
-      const note = state.notesInGroup.find((n) => n.id === fileName || n.fileName === fileName);
-      const displayName = (note && note.displayName) || fileName;
-      setLastNoteByGroup(state.currentGroup, fileName);
-      pushRecentNote(state.currentGroup, fileName, displayName);
-      setEditorEnabled(true);
-      noteTitle.readOnly = false;
-      updateEditorEmptyState();
-      document.querySelectorAll('#note-list li').forEach((el) => {
-        el.classList.toggle('active', (el.dataset.file === fileName || el.dataset.noteId === fileName));
-      });
-      noteTitle.value = displayName;
-      if (crumbNote) crumbNote.textContent = displayName;
-      state.currentNoteContent = (note && note.content) || '';
-      setEditorContent(state.currentNoteContent);
-      return;
-    }
-    const displayName = fileName.replace(/\.md$/, '');
-    setLastNoteByGroup(state.currentGroup, fileName);
-    pushRecentNote(state.currentGroup, fileName, displayName);
-    setEditorEnabled(true);
-    noteTitle.readOnly = false;
-    updateEditorEmptyState();
-    document.querySelectorAll('#note-list li').forEach((el) => {
-      el.classList.toggle('active', el.dataset.file === fileName);
-    });
-    noteTitle.value = displayName;
-    if (crumbNote) crumbNote.textContent = displayName;
-    withLoading(() =>
-      window.notesAPI
-        .readNote(state.currentGroup, fileName)
-        .then((content) => {
-          state.currentNoteContent = content;
-          setEditorContent(content || '');
-        })
-        .catch(() => {
-          setEditorContent('');
-        })
-    );
+    return notesView.openNote(fileName);
   }
 
   function debouncedSave() {
-    if (state.saveTimeoutId) clearTimeout(state.saveTimeoutId);
-    state.saveTimeoutId = setTimeout(() => {
-      state.saveTimeoutId = null;
-      if (!state.currentGroup || !state.currentNoteFileName) return;
-      const content = getEditorContent();
-      const title = noteTitle && noteTitle.value ? noteTitle.value.trim() : '';
-      if (state.currentGroupIsOnline && state.currentNoteId) {
-        setSaveStatus('Saving...');
-        saveNoteOnline(state.currentNoteId, title, content);
-        return;
-      }
-      setSaveStatus('Saving...');
-      window.notesAPI
-        .saveNote(state.currentGroup, state.currentNoteFileName, content)
-        .then((ok) => {
-          setSaveStatus(ok ? 'Saved' : 'Error saving');
-          if (ok) setTimeout(() => setSaveStatus(''), 2000);
-        });
-    }, DEBOUNCE_MS);
+    const s = store.getState();
+    const title = noteTitle && noteTitle.value ? noteTitle.value.trim() : '';
+    if (s.currentGroupIsOnline && s.currentNoteId) {
+      // keep existing online behavior using existing saveNoteOnline
+      const content = editor.normalizeEditorHtml(editor.getEditorContent());
+      setSaveStatus('Saving…');
+      if (s.currentNoteId) saveNoteOnline(s.currentNoteId, title, content);
+      return;
+    }
+    editor.debouncedSave();
+  }
+
+  function flushSaveNow() {
+    const s = store.getState();
+    const title = noteTitle && noteTitle.value ? noteTitle.value.trim() : '';
+    if (s.currentGroupIsOnline && s.currentNoteId) {
+      const content = editor.normalizeEditorHtml(editor.getEditorContent());
+      setSaveStatus('Saving…');
+      return Promise.resolve(saveNoteOnline(s.currentNoteId, title, content)).then(() => true);
+    }
+    return editor.flushSaveNow();
   }
 
   async function saveNoteOnline(noteId, title, content) {
@@ -1958,6 +1480,7 @@
   }
 
   function setupAutoSave() {
+    if (!noteEditor) return;
     noteEditor.addEventListener('input', () => debouncedSave());
   }
 
@@ -2021,7 +1544,8 @@
           if (!base64) return;
           window.notesAPI.savePastedImage(state.currentGroup, base64).then((res) => {
             if (res.ok) {
-              const src = `note-asset://${encodeURIComponent(state.currentGroup)}/${res.relativePath}`;
+              const groupHost = encodeURIComponent(String(state.currentGroup || '').replace(/\//g, '~'));
+              const src = `note-asset://${groupHost}/${res.relativePath}`;
               insertImageAtCursor(src);
             }
           });
@@ -2169,7 +1693,7 @@
           showToast('success', 'Berhasil masuk. Selamat datang, ' + name);
           closeAuthDialog();
           refreshSettingsOnlineUI();
-          if (typeof loadMergedGroups === 'function') loadMergedGroups().then((merged) => renderGroupsFromMerged(merged));
+          if (typeof loadMergedGroups === 'function') loadMergedGroups().then((merged) => groupsView.renderGroupsFromMerged(merged));
         } else {
           errEl.textContent = res.error || 'Login gagal';
         }
@@ -2201,7 +1725,7 @@
           showToast('success', 'Akun berhasil dibuat. Selamat datang, ' + name);
           closeAuthDialog();
           refreshSettingsOnlineUI();
-          if (typeof loadMergedGroups === 'function') loadMergedGroups().then((merged) => renderGroupsFromMerged(merged));
+          if (typeof loadMergedGroups === 'function') loadMergedGroups().then((merged) => groupsView.renderGroupsFromMerged(merged));
         } else {
           errEl.textContent = res.error || 'Daftar gagal';
         }
@@ -2474,7 +1998,7 @@
       setTimeout(() => { if (noteEditor) noteEditor.focus(); }, 0);
       return;
     }
-    window.notesAPI.loadBoard(state.currentGroup).then((data) => {
+    api.loadBoard(state.currentGroup).then((data) => {
       const backlog = data.columns.find((c) => c.id === 'backlog');
       if (!backlog) return;
       const now = new Date().toISOString();
@@ -2486,7 +2010,7 @@
           createdAt: now,
         });
       });
-      return window.notesAPI.saveBoard(state.currentGroup, data);
+      return api.saveBoard(state.currentGroup, data);
     }).then(() => {
       if (typeof onSwitchedToBoard === 'function') onSwitchedToBoard();
     }).catch((err) => {
@@ -2649,7 +2173,7 @@
         if (res.ok && data.group) {
           showToast('success', 'Grup "' + (data.group.name || name) + '" berhasil dibuat.');
           const merged = await loadMergedGroups();
-          renderGroupsFromMerged(merged);
+          groupsView.renderGroupsFromMerged(merged);
           openOnlineGroup(data.group.id, data.group.name || name);
         } else {
           showToast('error', (data && data.error) || 'Gagal membuat grup. Coba lagi.');
@@ -2662,11 +2186,11 @@
       return;
     }
     await withLoading(() =>
-      window.notesAPI.createGroup(name).then((res) => {
+      window.notesAPI.createGroup(name, (!state.currentGroupIsOnline && state.currentGroup) ? state.currentGroup : null).then((res) => {
         if (res.ok) {
           loadMergedGroups().then((merged) => {
-            renderGroupsFromMerged(merged);
-            openGroup(res.name);
+            groupsView.renderGroupsFromMerged(merged);
+            openGroup(res.path || res.name);
           });
         } else {
           showToast('error', res.error || 'Gagal membuat grup.');
@@ -2725,7 +2249,7 @@
       return;
     }
     await withLoading(() =>
-      window.notesAPI.createNote(state.currentGroup, null).then((res) => {
+      api.createNote(state.currentGroup, null).then((res) => {
         if (res.ok) {
           loadNotesForGroup(state.currentGroup);
           openNote(res.fileName);
@@ -2774,7 +2298,7 @@
         if (crumbGroup) crumbGroup.textContent = '–';
         if (crumbNote) crumbNote.textContent = 'No note selected';
       }
-      loadMergedGroups().then((merged) => renderGroupsFromMerged(merged));
+      loadMergedGroups().then((merged) => groupsView.renderGroupsFromMerged(merged));
     }
 
     const sidebarOnlineLogout = document.getElementById('sidebar-online-logout');
@@ -2794,23 +2318,19 @@
         );
       });
     }
-    const sidebarGroupSearch = document.getElementById('sidebar-group-search');
-    if (sidebarGroupSearch) {
-      sidebarGroupSearch.addEventListener('input', () => applySidebarGroupFilter());
-    }
-    document.querySelectorAll('.sidebar__filter-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.sidebar__filter-btn').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        applySidebarGroupFilter();
-      });
-    });
-    if (noteSearchInput) {
-      noteSearchInput.addEventListener('input', () => {
-        state.searchQuery = noteSearchInput.value;
-        applySearchFilter();
+    initPanelResizers();
+    groupsView.bind();
+    notesView.bind();
+
+    dashboardView.bind();
+
+    if (dashboardOpenSettingsBtn) {
+      dashboardOpenSettingsBtn.addEventListener('click', () => {
+        openSettingsPage();
       });
     }
+
+    vaultView.bind();
     if (noteEditor) {
       noteEditor.addEventListener('paste', handleEditorPaste);
       noteEditor.addEventListener('click', (e) => {
@@ -2879,13 +2399,8 @@
       showBoardView();
       boardTitle.textContent = state.currentGroup + ' – Board';
       boardAddTaskBtn.disabled = false;
-      loadSortableJS().then(() => {
-        window.notesAPI.loadBoard(state.currentGroup).then((data) => {
-          state.boardData = data;
-          renderBoard(state.boardData, { showGroupBadge: false });
-        });
-      }).catch(() => {
-        window.notesAPI.loadBoard(state.currentGroup).then((data) => {
+      loadSortableJS().finally(() => {
+        api.loadBoard(state.currentGroup).then((data) => {
           state.boardData = data;
           renderBoard(state.boardData, { showGroupBadge: false });
         });
@@ -3025,7 +2540,7 @@
         if (ok) {
           if (settingsRootPath) settingsRootPath.value = folder;
           const merged = await loadMergedGroups();
-          renderGroupsFromMerged(merged);
+          groupsView.renderGroupsFromMerged(merged);
           showToast('success', 'Root folder berhasil diubah.');
         } else {
           showToast('error', 'Tidak bisa mengubah root folder.');
@@ -3073,6 +2588,7 @@
             if (res.ok) {
               const html = '<div>' + aiResultToHtml(res.text) + '</div>';
               setEditorContent(html);
+              flushSaveNow();
               showToast('success', 'Teks berhasil diperbaiki.');
             } else showToast('error', res.error || 'Gagal memperbaiki teks.');
           });
@@ -3103,6 +2619,7 @@
             if (res.ok) {
               const html = '<div>' + aiResultToHtml(res.text) + '</div>';
               setEditorContent(html);
+              flushSaveNow();
               showToast('success', 'Konten berhasil digenerate.');
             } else showToast('error', res.error || 'Gagal generate.');
           });
@@ -3124,9 +2641,10 @@
           if (ok) {
             showApp();
             const merged = await loadMergedGroups();
-            renderGroupsFromMerged(merged);
+            groupsView.renderGroupsFromMerged(merged);
             updateSidebarOnlineIndicator();
             wireEvents();
+            openDashboard();
             if (!getOnlineUser()) setTimeout(() => showLoginPromptDialog(), 600);
           } else {
             showToast('error', 'Tidak bisa mengatur root folder.');
@@ -3139,13 +2657,14 @@
     showApp();
     await withLoading(async () => {
       const merged = await loadMergedGroups();
-      renderGroupsFromMerged(merged);
+      groupsView.renderGroupsFromMerged(merged);
       updateSidebarOnlineIndicator();
     });
 
     wireEvents();
     setEditorEnabled(false);
     updateEditorEmptyState();
+    openDashboard();
 
     if (!getOnlineUser()) {
       setTimeout(() => showLoginPromptDialog(), 600);
@@ -3161,9 +2680,9 @@
             return;
           }
           const suggestedTitle = (data.name || 'imported').replace(/\.[^.]+$/, '');
-          window.notesAPI.createNote(group, suggestedTitle).then((res) => {
+          api.createNote(group, suggestedTitle).then((res) => {
             if (!res || !res.ok) return;
-            window.notesAPI.saveNote(group, res.fileName, data.content).then(() => {
+            api.saveNote(group, res.fileName, data.content).then(() => {
               openGroup(group);
               openNote(res.fileName);
             });
@@ -3174,7 +2693,7 @@
     if (window.flyingNoteAPI && window.flyingNoteAPI.onFlyingNoteClosed) {
       window.flyingNoteAPI.onFlyingNoteClosed(() => {
         if (state.currentGroup && state.currentNoteFileName) {
-          window.notesAPI.readNote(state.currentGroup, state.currentNoteFileName).then((content) => {
+          api.readNote(state.currentGroup, state.currentNoteFileName).then((content) => {
             if (content !== null) {
               state.currentNoteContent = content;
               setEditorContent(content);
@@ -3197,4 +2716,4 @@
     setupLogoFallback();
     init();
   });
-})();
+}

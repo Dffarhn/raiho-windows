@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Raiho</title>
+    <link rel="icon" href="../../assets/Logo.png" />
 
     <!-- Inter font for macOS-like typography -->
     <link
@@ -83,6 +84,45 @@
           <button type="button" class="dialog__btn dialog__btn--primary" id="dialog-ok">
             OK
           </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Vault unlock dialog -->
+    <div id="vault-unlock-dialog" class="dialog hidden">
+      <div class="dialog__backdrop"></div>
+      <div class="dialog__box dialog__box--task">
+        <div class="dialog__title">Unlock Vault</div>
+        <label class="dialog__label">Master Password</label>
+        <input type="password" class="dialog__input" id="vault-unlock-password" placeholder="Master password" autocomplete="off" />
+        <p class="settings__hint" style="margin:10px 0 0">Password tidak disimpan. Hanya untuk sesi ini.</p>
+        <div class="dialog__actions">
+          <button type="button" class="dialog__btn dialog__btn--ghost" id="vault-unlock-cancel">Batal</button>
+          <button type="button" class="dialog__btn dialog__btn--primary" id="vault-unlock-ok">Unlock</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Vault entry dialog -->
+    <div id="vault-entry-dialog" class="dialog hidden">
+      <div class="dialog__backdrop"></div>
+      <div class="dialog__box dialog__box--task">
+        <div class="dialog__title" id="vault-entry-title">New Credential</div>
+        <label class="dialog__label">Title</label>
+        <input type="text" class="dialog__input" id="vault-entry-field-title" placeholder="e.g. Deploy Prod" autocomplete="off" />
+        <label class="dialog__label">Username</label>
+        <input type="text" class="dialog__input" id="vault-entry-field-username" placeholder="username" autocomplete="off" />
+        <label class="dialog__label">Email</label>
+        <input type="text" class="dialog__input" id="vault-entry-field-email" placeholder="email (optional)" autocomplete="off" />
+        <label class="dialog__label">Password</label>
+        <input type="password" class="dialog__input" id="vault-entry-field-password" placeholder="password" autocomplete="off" />
+        <label class="dialog__label">URL</label>
+        <input type="text" class="dialog__input" id="vault-entry-field-url" placeholder="https://…" autocomplete="off" />
+        <label class="dialog__label">Notes</label>
+        <textarea class="dialog__textarea" id="vault-entry-field-notes" placeholder="catatan (optional)" rows="3"></textarea>
+        <div class="dialog__actions">
+          <button type="button" class="dialog__btn dialog__btn--ghost" id="vault-entry-cancel">Batal</button>
+          <button type="button" class="dialog__btn dialog__btn--primary" id="vault-entry-save">Simpan</button>
         </div>
       </div>
     </div>
@@ -237,6 +277,10 @@
               <button type="button" class="sidebar__filter-btn" id="sidebar-filter-local" data-filter="local">Lokal</button>
               <button type="button" class="sidebar__filter-btn" id="sidebar-filter-online" data-filter="online">Online</button>
             </div>
+            <div class="sidebar__groups-tree-actions" role="group" aria-label="Kontrol tree grup">
+              <button type="button" class="sidebar__tree-btn" id="groups-expand-all">Expand all</button>
+              <button type="button" class="sidebar__tree-btn" id="groups-collapse-all">Collapse all</button>
+            </div>
           </div>
           <div class="sidebar__groups-scroll">
             <ul class="list list--groups" id="group-list"></ul>
@@ -275,6 +319,7 @@
           </button>
         </footer>
       </aside>
+      <div class="panel-splitter panel-splitter--left" id="splitter-left" role="separator" aria-orientation="vertical" aria-label="Resize sidebar"></div>
 
       <!-- SETTINGS PAGE (replaces notes + editor when open) -->
       <section class="panel panel--settings hidden" id="panel-settings" aria-hidden="true">
@@ -358,6 +403,69 @@
         </div>
       </section>
 
+      <!-- DASHBOARD (landing page) -->
+      <section class="panel panel--dashboard" id="panel-dashboard" aria-hidden="true">
+        <header class="dashboard__header">
+          <div>
+            <div class="panel__title">Dashboard</div>
+            <div class="panel__subtitle" id="dashboard-subtitle">Ringkasan & pencarian cepat</div>
+          </div>
+          <div class="dashboard__header-actions">
+            <button type="button" class="btn btn--secondary dashboard__btn" id="dashboard-open-settings">Pengaturan</button>
+          </div>
+        </header>
+
+        <div class="dashboard__content">
+          <div class="dashboard__stats" id="dashboard-stats">
+            <div class="dashboard__stat-card">
+              <div class="dashboard__stat-label">Groups</div>
+              <div class="dashboard__stat-value" id="dashboard-stat-groups">–</div>
+            </div>
+            <div class="dashboard__stat-card">
+              <div class="dashboard__stat-label">Notes</div>
+              <div class="dashboard__stat-value" id="dashboard-stat-notes">–</div>
+            </div>
+            <div class="dashboard__stat-card">
+              <div class="dashboard__stat-label">Tasks</div>
+              <div class="dashboard__stat-value" id="dashboard-stat-tasks">–</div>
+            </div>
+          </div>
+
+          <div class="dashboard__search">
+            <input type="text" class="input input--search" id="dashboard-search" placeholder="Search: group / note title…" autocomplete="off" />
+            <div class="dashboard__search-hint" id="dashboard-search-hint">Tip: ketik untuk cari judul note di semua grup.</div>
+          </div>
+
+          <section class="dashboard__section">
+            <div class="dashboard__section-head">
+              <span class="dashboard__section-title" id="dashboard-results-title">Quick results</span>
+              <span class="dashboard__section-meta" id="dashboard-results-meta"></span>
+            </div>
+            <ul class="dashboard__results" id="dashboard-results"></ul>
+          </section>
+        </div>
+      </section>
+
+      <!-- VAULT (credential manager) -->
+      <section class="panel panel--vault" id="panel-vault" aria-hidden="true">
+        <header class="vault__header">
+          <div class="vault__header-left">
+            <div class="panel__title">Vault</div>
+            <div class="panel__subtitle" id="vault-subtitle">–</div>
+          </div>
+          <div class="vault__header-actions">
+            <button type="button" class="btn btn--secondary vault__btn" id="vault-back-dashboard">← Dashboard</button>
+            <button type="button" class="btn btn--primary vault__btn" id="vault-add">＋ Add</button>
+          </div>
+        </header>
+        <div class="panel__search">
+          <input type="text" class="input input--search" placeholder="Cari credential…" id="vault-search" autocomplete="off" />
+        </div>
+        <div class="panel__notes-scroll">
+          <ul class="list list--notes" id="vault-list"></ul>
+        </div>
+      </section>
+
       <!-- MIDDLE: NOTES LIST -->
       <section class="panel panel--notes" id="panel-notes">
         <header class="panel__header">
@@ -390,6 +498,7 @@
           <ul class="list list--notes" id="note-list"></ul>
         </div>
       </section>
+      <div class="panel-splitter panel-splitter--right" id="splitter-right" role="separator" aria-orientation="vertical" aria-label="Resize notes panel"></div>
 
       <!-- BOARD VIEW (replaces notes + editor when active) -->
       <section class="panel panel--board" id="panel-board" aria-hidden="true">
@@ -513,7 +622,7 @@
 
     <div id="toast-container" class="toast-container" aria-live="polite"></div>
     <div id="dropdown-portal" class="dropdown-portal"></div>
-    <script src="renderer.js"></script>
+    <script type="module" src="mainRenderer.js"></script>
   </body>
   </html>
 

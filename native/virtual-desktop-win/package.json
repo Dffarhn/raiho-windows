@@ -1,0 +1,10 @@
+{
+  "name": "virtual-desktop-win",
+  "version": "1.0.0",
+  "description": "Move Electron window to current Windows virtual desktop",
+  "main": "index.js",
+  "os": ["win32"],
+  "scripts": {
+    "install": "node -e \"if(process.platform!=='win32') process.exit(0); require('child_process').execSync('node-gyp configure build', {stdio:'inherit'})\""
+  }
+}
